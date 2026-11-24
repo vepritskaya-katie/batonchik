@@ -479,10 +479,17 @@ function byLine(m, withDate) {
 
 // Отметки под прежним id: переименованные карточки (MARKS_FROM) и карточки,
 // перенесённые из «Советов», — их отметки раньше хранились с вкладкой t
+// Переименованные шаги: «Освоено» под прежним названием засчитывается шагу с новым названием
+const STEP_RENAMED = { 'k/ostavatsya-odnomu': [['Комната: дверь открыта', 'Комната за воротами']] };
+const STEP_FROM = Object.fromEntries(Object.entries(STEP_RENAMED).flatMap(([ref, pairs]) => pairs.map(([now, was]) => {
+  const base = `step_${ref.replace('/', '_')}_`;
+  return [base + stepKeyFor(`**${now}**`), base + stepKeyFor(`**${was}**`)];
+})));
 function legacyIds(id) {
   const m = id.match(/^(step|task|card|lvl)_([kgt])_([^_]+)(.*)$/);
   if (!m) return [];
   const out = [];
+  if (STEP_FROM[id]) out.push(STEP_FROM[id]);
   const from = MARKS_FROM[`${m[2]}/${m[3]}`];
   if (from) out.push(`${m[1]}_${from.replace('/', '_')}${m[4]}`);
   const [tab, cid] = from ? from.split('/') : [m[2], m[3]];
@@ -2188,7 +2195,7 @@ function renderAlone() {
   if (!recs.length) hints.push('<p class="hint-box">Начните с проверок на камеру (шаги 1–2 карточки): кнопка «Проверка» ниже. По ним дневник подскажет, с какого шага начинать.</p>');
   const roomCalm = AL.roomCheckCalm(recs);
   if (roomCalm !== null && !done.has(4) && !done.has(6) && (!step || step <= 6)) {
-    hints.push(`<p class="hint-box">${roomCalm ? 'Проверка в комнате прошла спокойно — начинайте с <b>шага 6</b> карточки, шаги 4–5 можно пропустить.' : 'В проверке в комнате он беспокоился — начинайте с <b>шага 4</b> карточки: комната за воротами.'}</p>`);
+    hints.push(`<p class="hint-box">${roomCalm ? 'Проверка в комнате прошла спокойно — начинайте с <b>шага 6</b> карточки, шаги 4–5 можно пропустить.' : 'В проверке в комнате он беспокоился — начинайте с <b>шага 4</b> карточки: комната, дверь открыта.'}</p>`);
   }
   if (step && AL.stepMet(step, recs)) {
     hints.push(`<div class="hint-box alone-go"><p><b>Можно переходить к следующему шагу.</b> Условие шага ${step} «${escapeHtml(aloneStepTitle(step))}» выполнено.</p>
@@ -2267,7 +2274,7 @@ const readOnset = (v) => { const t = String(v || '').replace(/\D/g, ''); return 
 const reactRadios = (name, val) => `<div class="react-row">${Object.entries(AL.REACT).map(([k, x]) => `<label class="react-btn react-pick">
   <input type="radio" name="${name}" value="${k}"${val === k ? ' checked' : ''} required><span aria-hidden="true">${x.icon}</span>${x.label}</label>`).join('')}</div>`;
 const REACT_HINT = `<p class="muted small">${Object.values(AL.REACT).map((x) => `${x.icon} ${escapeHtml(x.label.toLowerCase())} — ${escapeHtml(x.hint)}`).join('. ')}.</p>`;
-const CHECK_STAGES = { gate: 'Комната · ворота', door: 'Комната · дверь', front: 'Подъезд (входная дверь)' };
+const CHECK_STAGES = { door: 'Комната · дверь закрыта', gate: 'Комната · дверь открыта', front: 'Подъезд (входная дверь)' };
 
 function aloneRecordText(r) {
   const rows = r.reps.map((x, i) => `<li>${r.type === 'train' ? `${i + 1}. ` : ''}${AL.REACT[x.r].icon} ${AL.fmtDur(x.s)}${x.o != null ? ` · беспокойство через ${x.o} с` : ''}${x.c && x.c !== 'na' ? ` · успокоился сам: ${AL.SELF[x.c]}` : ''}</li>`).join('');
@@ -2311,7 +2318,7 @@ function aloneSheet(type, id) {
         <label class="check-row"><input type="checkbox" name="x${i}">Удалить этот повтор</label></div>`).join('')}</div></fieldset>`;
   } else {
     const x = rec ? rec.reps[0] : { s: t === 'check' ? 120 : 3600, r: '', o: null, c: '' };
-    body = `${t === 'check' ? `<fieldset><legend>Где</legend>${radioChoices('stage', CHECK_STAGES, rec ? rec.stage : 'gate')}</fieldset>` : ''}
+    body = `${t === 'check' ? `<fieldset><legend>Где</legend>${radioChoices('stage', CHECK_STAGES, rec ? rec.stage : 'door')}</fieldset>` : ''}
       <fieldset><legend>${t === 'check' ? 'Сколько был один' : 'Сколько вас не было'}</legend>${durFields('dur', x.s)}</fieldset>
       <fieldset><legend>Реакция</legend>${reactRadios('r', x.r)}${REACT_HINT}</fieldset>
       <label>Беспокойство началось через, с <span class="muted">(необязательно)</span><input name="onset" inputmode="numeric" autocomplete="off" value="${x.o ?? ''}"></label>
@@ -4407,6 +4414,17 @@ function updateThemeColor() {
   if (color) document.querySelectorAll('meta[name="theme-color"]').forEach((el) => { el.content = color; });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateThemeColor);
+
+// Нажали на вкладку, в начале которой уже стоите (например, «Главная» на главной) — плавно наверх страницы.
+// Из вложенной страницы вкладка, как и раньше, ведёт в своё начало
+document.querySelector('.tabbar').addEventListener('click', (e) => {
+  const a = e.target.closest('a[href]');
+  if (!a) return;
+  const norm = (h) => String(h || '').replace(/^#?\/?/, '').replace(/\/$/, '');
+  if (norm(location.hash) !== norm(a.getAttribute('href'))) return;
+  e.preventDefault();
+  window.scrollTo({ top: 0, behavior: calmMotion() ? 'auto' : 'smooth' });
+});
 
 // ---------- Шапка: где ты ----------
 // Пока заголовок страницы на экране, в шапке — «Батончик». Заголовок уехал вверх — шапка показывает название

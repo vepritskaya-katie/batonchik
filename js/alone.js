@@ -8,14 +8,14 @@ export const ALONE_CARD = 'k/ostavatsya-odnomu';
 
 // Ступени: где он остаётся один
 export const STAGES = [
-  ['gate', 'Комната · ворота'],
-  ['door', 'Комната · дверь'],
+  ['gate', 'Комната · дверь открыта'], // ключ gate — с тех времён, когда здесь были детские ворота; в записях он остаётся
+  ['door', 'Комната · дверь закрыта'],
   ['front', 'Входная дверь'],
   ['both', 'Уходим вдвоём'],
 ];
 export const STAGE_LABEL = Object.fromEntries(STAGES);
 // Коротко — для переключателя графика
-export const STAGE_SHORT = { gate: 'Ворота', door: 'Дверь', front: 'Входная', both: 'Вдвоём' };
+export const STAGE_SHORT = { gate: 'Открыта', door: 'Закрыта', front: 'Входная', both: 'Вдвоём' };
 export const TYPES = {
   train: { icon: '🎯', label: 'Тренировка' },
   check: { icon: '📹', label: 'Проверка' },

@@ -244,7 +244,7 @@ body.tb-on .logo { opacity: 0; visibility: hidden; transform: translateY(-6px); 
 }
 .tabbar a {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  flex: 1 1 auto; min-width: 46px; padding: 0 2px;
+  flex: 1 1 0; min-width: 0; padding: 0 2px; /* пять равных колонок: значки — на равном расстоянии */
   min-height: 58px; color: var(--muted); text-decoration: none; font-size: clamp(11px, 3.3vw, 13px); font-weight: 600; border-radius: 12px;
   letter-spacing: -.01em; white-space: nowrap;
 }
@@ -257,9 +257,15 @@ body.tb-on .logo { opacity: 0; visibility: hidden; transform: translateY(-6px); 
 .tabbar a.on::before { content: ""; position: absolute; top: -4px; left: 50%; width: 26px; height: 3px; margin-left: -13px; border-radius: 0 0 3px 3px; background: var(--accent); }
 /* Иконки Material Symbols — залитые фигуры, а не линии */
 .tabbar a svg.ms { fill: currentColor; stroke: none; }
-/* «Главная» в центре — значок Батончика; выбрана — с кольцом цвета раздела */
-.tabbar a.tab-home img { width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px color-mix(in srgb, var(--muted) 35%, transparent); transition: box-shadow .2s, transform .2s; }
-.tabbar a.tab-home.on img { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); transform: scale(1.06); }
+/* «Главная» в центре — крупный значок Батончика, приподнят над панелью, «под палец».
+   Отрицательный отступ сверху — подписи всех вкладок остаются на одной линии; выбрана — кольцо цвета раздела */
+.tabbar a.tab-home img {
+  width: 56px; height: 56px; margin-top: -31px; border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 5.5px color-mix(in srgb, var(--muted) 30%, transparent), 0 6px 16px rgba(48, 57, 42, .2);
+  transition: box-shadow .2s, transform .15s;
+}
+.tabbar a.tab-home.on img { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--accent), 0 6px 16px rgba(48, 57, 42, .2); }
+.tabbar a.tab-home:active img { transform: scale(.94); }
 .tabbar a.tab-home.on::before { display: none; }
 @media (prefers-reduced-motion: reduce) { .tabbar a.tab-home img { transition: none; } }
 
