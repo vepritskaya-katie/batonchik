@@ -792,6 +792,7 @@ body[data-tab="today"] .hero.no-photo .hero-copy { background: linear-gradient(1
   font-weight: 600; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center;
 }
 button.mini-count { text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.mini-row.done .mini-count { color: var(--ok); }
 .mini-tap {
   flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid var(--accent); background: transparent;
   color: var(--accent-text); font: 700 15px "Manrope", sans-serif; display: grid; place-items: center; cursor: pointer; padding: 0;
