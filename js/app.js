@@ -911,38 +911,33 @@ function heroHtml() {
   </section>`;
 }
 
-// Тренировки дня на главной: пять первых несделанных с «+1»; весь план — во вкладке «Тренировки»
-const HOME_TRAININGS = 5;
+// Тренировки дня на главной: весь список в порядке плана, включая выполненные
 function homeTrainingsHtml() {
   if (S.today && (S.today.raw || S.today.error)) return '';
   const can = canWrite();
   const p = dayProgress();
-  const left = p.items.filter((it) => (p.counts[it.card] || 0) < targetOf(it));
-  const list = left.slice(0, HOME_TRAININGS).map((it) => {
+  const list = p.items.map((it) => {
     const { tab, id, card } = cardByRef(it.card);
     const n = p.counts[it.card] || 0;
     const target = targetOf(it);
     const name = card ? card.name : 'Карточка не найдена';
-    return `<li class="mini-row">
+    return `<li class="mini-row${n >= target ? ' done' : ''}">
       ${card ? `<a class="mini-name" href="#/${tab}/${id}">${escapeHtml(name)}</a>` : `<span class="mini-name muted">${name}</span>`}
       ${n && can ? `<button class="mini-count" data-action="tr-reps" data-card="${it.card}" aria-label="Повторы за сегодня: ${n}. Нажмите, чтобы убрать лишний">${n} из ${target}</button>`
         : `<span class="mini-count">${n} из ${target}</span>`}
       <button class="mini-tap" data-action="tr-tap" data-card="${it.card}"${can && card ? '' : ' disabled'} aria-label="Отметить повтор: ${escapeHtml(name)}">+1</button>
     </li>`;
   }).join('');
-  const more = left.length - HOME_TRAININGS;
   const chosen = weekChosen();
   const banner = can && !chosen && S.contentReady
     ? `<div class="banner week-banner"><span>Выберите ${WEEK_SIZE} тренировок на эту неделю.</span><button class="btn small primary" data-action="week-pick">Выбрать</button></div>` : '';
-  let body;
-  if (list) body = `<ul class="mini-list">${list}</ul>`;
-  else if (p.items.length) body = '<p class="muted">Все тренировки на сегодня сделаны.</p>';
-  else body = '<p class="muted">На сегодня тренировок нет. Выберите их во вкладке «Тренировки».</p>';
+  const body = list ? `<ul class="mini-list">${list}</ul>`
+    : '<p class="muted">На сегодня тренировок нет. Выберите их во вкладке «Тренировки».</p>';
   return `<section class="card">
     <div class="card-head"><h2>Тренировки дня</h2></div>
     ${banner}
     ${body}
-    <a class="text-link more" href="#/k">${more > 0 ? `Ещё ${more} — весь план` : 'Весь план'} ›</a>
+    <a class="text-link more" href="#/k">Весь план ›</a>
   </section>`;
 }
 
