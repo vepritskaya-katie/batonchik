@@ -1,13 +1,13 @@
 // Фото с телефона: выбрать и сжать до JPEG разумного размера (строка data:image/jpeg;base64,…),
 // чтобы оно поместилось в документ Firestore (до ~0,9 МБ) и быстро загружалось.
 
-// Выбор фото с телефона. Поле выбора добавляем на страницу: на iPhone у поля вне страницы
-// событие «фото выбраны» иногда не приходит — и кажется, что ничего не произошло.
-export function pickPhotos({ multiple = false } = {}) {
+// Поле выбора добавляем на страницу: на iPhone у поля вне страницы
+// событие выбора иногда не приходит — и кажется, что ничего не произошло.
+export function pickFiles({ multiple = false, accept = 'image/*' } = {}) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
+    input.accept = accept;
     input.multiple = multiple;
     input.style.cssText = 'position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0';
     document.body.appendChild(input);
@@ -19,7 +19,7 @@ export function pickPhotos({ multiple = false } = {}) {
 }
 
 export async function pickPhoto() {
-  const files = await pickPhotos();
+  const files = await pickFiles();
   return files[0] || null;
 }
 

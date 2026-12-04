@@ -261,6 +261,31 @@ service cloud.firestore {
       allow delete: if isAllowed();
     }
 
+    // Сканы ветпаспорта: имя и тип в списке, содержимое в отдельном документе.
+    match /passportScans/{id} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.keys().hasOnly(['name', 'type', 'addedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.type in ['image/jpeg', 'application/pdf']
+        && request.resource.data.addedAt == request.time
+        && existsAfter(/databases/$(database)/documents/passportScans/$(id)/file/content);
+      allow delete: if isAllowed()
+        && !existsAfter(/databases/$(database)/documents/passportScans/$(id)/file/content);
+
+      match /file/content {
+        allow get: if isAllowed();
+        allow create: if isAllowed()
+          && existsAfter(/databases/$(database)/documents/passportScans/$(id))
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 870000;
+        allow delete: if isAllowed()
+          && !existsAfter(/databases/$(database)/documents/passportScans/$(id));
+      }
+    }
+
     // Социализация: что Батончик уже встретил и как отреагировал. Пункты из списка в приложении
     // и свои (с названием title). log — последние отметки { d: день, r: реакция }
     match /social/{id} {
