@@ -8,7 +8,7 @@ import {
   rhythmHtml, weekStatsHtml, daySummaryLine, trainsLine, MONTHS_SHORT, toiletRhythm, toiletHint, fmtDuration,
 } from './diary.js';
 import { HEALTH_KINDS, NEXT_OPTIONS, nextDate, suggestNext, dueText, ageText, upcoming, doneRecords, googleCalendarUrl, icsText, healthRowHtml, daysBetween, ageShort, ageMonths, hasTime, TIME_RE } from './passport.js';
-import { pickPhotos, pickPhoto, compressPhoto } from './photo.js';
+import { pickFiles, pickPhoto, compressPhoto } from './photo.js';
 import { fmtNum, parseNum, series, deltaText, lineChartSvg } from './growth.js';
 import { buildIndex, resultsHtml, entryItems } from './search.js';
 import * as ASK from './ask.js';
@@ -108,6 +108,7 @@ const S = {
   pet: null,          // паспорт: { name, breed, birth, sex, chip, mdr1, weight }
   photo: '',          // фото Батончика (data:image/jpeg…)
   health: [],         // паспорт: прививки, обработки, таблетки, врач — { id, title, kind, date, time (у врача, «ЧЧ:ММ» или пусто), done, note }
+  passportScans: { list: null, loading: false, error: false, busy: false },
   growth: [],         // рост и вес: { id, date, weight (кг), height (см) }
   lib: null,          // Библиотека (content/biblioteka.md)
   reads: { items: {}, quiz: {} }, // что прочитано в Библиотеке — у каждого своё
@@ -168,6 +169,9 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 const store = createStore({
   onState(st) {
     const becameReady = st.status === 'ready' && S.store.status !== 'ready';
+    if (st.status !== 'ready' || st.user?.uid !== S.store.user?.uid) {
+      S.passportScans = { list: null, loading: false, error: false, busy: false };
+    }
     S.store = st;
     if (becameReady) { loadRecent(); setTimeout(pushRefresh, 3000); }
     if (st.status !== 'ready') S.edit.trainings = false;
@@ -3336,6 +3340,7 @@ function renderPassport() {
   const field = (label, value, wide, extra = '') => `<div${wide ? ' class="wide"' : ''}><dt>${label}</dt><dd>${value ? escapeHtml(value) : '—'}</dd>${extra}</div>`;
   const next = upcoming(S.health);
   const done = doneRecords(S.health);
+  const vaccines = done.filter((r) => r.kind === 'vaccine');
   const birth = pet.birth ? dayTitle(pet.birth, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   return `${pageHead({ eyebrow: pet.chip ? `Чип ${pet.chip}` : 'Паспорт', title: petTitle(), sub: 'Данные, прививки, обработки и напоминания — в одном месте.', plus: { action: 'health-add', label: 'Новая запись о здоровье' } })}
     ${statusBanner()}
@@ -3351,7 +3356,14 @@ function renderPassport() {
       </div>
       ${!S.pet && canWrite() ? '<button class="btn wide id-fill" data-action="pet-edit">Заполнить паспорт</button>' : ''}
     </section>
+    <section class="card">
+      <div class="card-head"><h2>Сделанные прививки</h2></div>
+      ${vaccines.length ? `<ul class="health-list">${vaccines.map((r) => healthRowHtml(r, S.day, { showNote: true })).join('')}</ul>`
+        : '<p class="muted">Записей о сделанных прививках пока нет.</p>'}
+      ${canWrite() ? '<button class="btn small" data-action="health-add">Добавить прививку</button>' : ''}
+    </section>
     <div class="link-cards">
+      ${linkCard('#/pass/scans', '📄', 'Сканы ветпаспорта', 'фотографии страниц и PDF')}
       ${linkCard('#/pass/months', '📸', 'Как рос', 'фото по месяцам — они же в календаре дневника')}
       ${linkCard('#/pass/summary', '🩺', 'Для ветеринара', 'сводка на одной странице')}
       ${linkCard('#/pass/lost', '📣', 'Если потерялся', 'объявление и что делать', 'alarm')}
@@ -3368,6 +3380,133 @@ function renderPassport() {
     ${foldHtml('pass:history', 'История', done.length ? `${done.length} ${plural(done.length, 'запись', 'записи', 'записей')}` : 'пока пусто',
       done.length ? `<ul class="health-list">${done.map((r) => healthRowHtml(r, S.day)).join('')}</ul>`
         : '<p class="muted">Здесь появится всё, что уже сделано: прививки, обработки, таблетки, визиты к врачу.</p>', { cls: 'pass-fold' })}`;
+}
+
+const PASSPORT_PDF_LIMIT = 630 * 1024;
+const scanName = (name, ext) => {
+  const base = (name.replace(/\.[^.]*$/, '').trim() || 'Ветпаспорт').slice(0, 115);
+  return `${base}.${ext}`;
+};
+
+async function loadPassportScans() {
+  const scans = S.passportScans;
+  scans.loading = true;
+  scans.error = false;
+  try { scans.list = await store.loadPassportScans(); }
+  catch { scans.error = true; }
+  finally {
+    scans.loading = false;
+    if (scans === S.passportScans && route().id === 'scans') render();
+  }
+}
+
+function renderPassportScans() {
+  const scans = S.passportScans;
+  if (canWrite() && !scans.list && !scans.loading && !scans.error) loadPassportScans();
+  const list = (scans.list || []).slice().sort((a, b) => b.addedAt - a.addedAt);
+  const heading = pageHead({ eyebrow: 'Паспорт', title: 'Сканы ветпаспорта' });
+  if (!canWrite()) return heading + statusBanner();
+  const rows = list.map((scan) => `<li class="scan-row">
+    <button class="health-row" data-action="passport-scan-open" data-id="${escapeHtml(scan.id)}"${scans.busy ? ' disabled' : ''}>
+      <span class="health-icon" aria-hidden="true">${scan.type === 'application/pdf' ? '📄' : '🖼️'}</span>
+      <span class="health-main"><strong>${escapeHtml(scan.name)}</strong>
+        <span>${scan.type === 'application/pdf' ? 'Скачать PDF' : 'Открыть фото'}${scan.addedAt ? ` · ${fmtDate(new Date(scan.addedAt))}` : ''}</span></span>
+    </button>
+    <button class="icon-btn" data-action="passport-scan-delete" data-id="${escapeHtml(scan.id)}"
+      aria-label="Удалить ${escapeHtml(scan.name)}"${scans.busy ? ' disabled' : ''}>×</button>
+  </li>`).join('');
+  return `${heading}<section class="card">
+    <div class="card-head"><h2>Документы</h2></div>
+    ${scans.error ? '<p class="muted">Не удалось загрузить список сканов.</p><button class="btn small" data-action="passport-scan-retry">Повторить</button>'
+      : scans.loading ? '<p class="muted" role="status">Загружаем сканы…</p>'
+      : rows ? `<ul class="health-list">${rows}</ul>` : '<p class="muted">Сканов пока нет.</p>'}
+    ${scans.list && !scans.error ? `<button class="btn small primary" data-action="passport-scan-add"${scans.busy ? ' disabled' : ''}>Прикрепить скан</button>
+      <p class="muted small">Фото страницы или PDF до 630 КБ. ${S.store.mode === 'local' ? 'Файлы хранятся на этом устройстве.' : 'Сканы видны пользователям с доступом к «Батончику».'}</p>` : ''}
+  </section>`;
+}
+
+async function readPassportScan(file) {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (file.size > PASSPORT_PDF_LIMIT) throw new Error('PDF больше 630 КБ. Прикрепите отдельные страницы как фото.');
+    if (await file.slice(0, 5).text() !== '%PDF-') throw new Error('Не удалось прочитать PDF.');
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = () => reject(new Error('Не удалось прочитать PDF.'));
+      reader.readAsDataURL(file);
+    });
+    return { name: scanName(file.name, 'pdf'), type: 'application/pdf', data };
+  }
+  try {
+    const data = await compressPhoto(file, { max: 2400, quality: 0.9 });
+    return { name: scanName(file.name, 'jpg'), type: 'image/jpeg', data };
+  } catch { throw new Error('Не удалось открыть фото. Попробуйте выбрать другое.'); }
+}
+
+async function withPassportScans(work) {
+  const scans = S.passportScans;
+  if (!canWrite() || !scans.list || scans.busy) return;
+  scans.busy = true;
+  try { await work(scans); }
+  finally {
+    scans.busy = false;
+    if (scans === S.passportScans && route().id === 'scans') render();
+  }
+}
+
+function addPassportScan() {
+  return withPassportScans(async (scans) => {
+    const [file] = await pickFiles({ accept: 'image/*,application/pdf,.pdf' });
+    if (!file || scans !== S.passportScans) return;
+    render();
+    toast('Готовим скан…');
+    let scan;
+    try { scan = await readPassportScan(file); }
+    catch (err) { toast(err.message); return; }
+    if (scans !== S.passportScans) return;
+    try {
+      scans.list.unshift(await store.addPassportScan(scan));
+      toast('Скан сохранён.');
+    } catch (err) {
+      toast(err.name === 'QuotaExceededError' ? 'На устройстве не хватило места для скана.'
+        : err.code === 'permission-denied' ? 'Не удалось сохранить скан. Проверьте правила Firestore.'
+        : 'Не удалось сохранить скан. Попробуйте ещё раз.');
+    }
+  });
+}
+
+function openPassportScan(id) {
+  return withPassportScans(async (scans) => {
+    const scan = scans.list.find((s) => s.id === id);
+    if (!scan) return;
+    render();
+    try {
+      const data = await store.loadPassportScan(id);
+      if (scans !== S.passportScans || route().id !== 'scans') return;
+      if (scan.type === 'application/pdf' && data.startsWith('JVBERi0')) {
+        download(scan.name, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), scan.type);
+      } else if (scan.type === 'image/jpeg' && data.startsWith('data:image/jpeg;base64,')) {
+        openSheet(`<div class="form"><h2>${escapeHtml(scan.name)}</h2>
+          <div class="scan-image" tabindex="0"><img src="${escapeHtml(data)}" alt="Скан ветпаспорта"></div>
+          <div class="form-actions"><button type="button" class="btn" data-action="passport-scan-zoom" aria-pressed="false">Масштаб ×2</button>
+            <button type="button" class="btn" data-action="sheet-close">Закрыть</button>
+            <a class="btn primary" href="${escapeHtml(data)}" download="${escapeHtml(scan.name)}">Скачать</a></div>
+        </div>`, null);
+      } else throw new Error('Скан недоступен');
+    } catch { toast('Не удалось открыть скан. Попробуйте ещё раз.'); }
+  });
+}
+
+function deletePassportScan(id) {
+  return withPassportScans(async (scans) => {
+    if (!confirm('Удалить скан ветпаспорта?')) return;
+    render();
+    try {
+      await store.deletePassportScan(id);
+      scans.list = scans.list.filter((scan) => scan.id !== id);
+      toast('Скан удалён.');
+    } catch { toast('Не удалось удалить скан. Попробуйте ещё раз.'); }
+  });
 }
 
 function petSheet() {
@@ -4025,7 +4164,7 @@ function healthDoneSheet(id) {
 
 // Фото с телефона: выбрать (можно несколько) и сжать. onPicked(n) — сколько выбрано, пока они ещё сжимаются
 async function choosePhotos(max = 1, onPicked = () => {}) {
-  const picked = await pickPhotos({ multiple: max > 1 });
+  const picked = await pickFiles({ multiple: max > 1 });
   const files = picked.slice(0, max);
   if (!files.length) return [];
   onPicked(files.length);
@@ -4263,13 +4402,17 @@ function onHashChange() {
   scrollMemory[currentHash] = window.scrollY;
   prevHash = currentHash;
   currentHash = location.hash || '#/';
+  if (currentHash === '#/pass/scans' && prevHash !== currentHash && !S.passportScans.busy) {
+    S.passportScans.list = null;
+    S.passportScans.error = false;
+  }
   render();
 }
 
 // Название страницы для кнопки «Назад»; для правки карточки — нет (туда не возвращаемся)
 const PAGE_TITLES = { search: 'Поиск', today: 'Главная', day: 'День', k: 'Тренировки', g: 'Тренировки', pass: 'Паспорт', growth: 'Рост и вес', lib: 'Библиотека', weeks: 'Неделя Батончика', t: 'Практика', c: 'Практика', game: 'Игра', d: 'Дневник', me: 'Настройки', ask: 'Спросить', social: 'Новое для Батончика', alone: 'Учимся оставаться дома' };
 // Вложенные страницы со своим названием для «Назад»
-const SUB_TITLES = { 'pass/summary': 'Для ветеринара', 'pass/lost': 'Если потерялся', 'pass/months': 'Как рос', 'game/play': 'Разминка', 'game/repeat': 'Повтор ошибок', 'alone/go': 'Сессия' };
+const SUB_TITLES = { 'pass/summary': 'Для ветеринара', 'pass/lost': 'Если потерялся', 'pass/months': 'Как рос', 'pass/scans': 'Сканы ветпаспорта', 'game/play': 'Разминка', 'game/repeat': 'Повтор ошибок', 'alone/go': 'Сессия' };
 // Какая вкладка внизу подсвечена: игры с собакой живут во вкладке «Тренировки», Практика, заметки каналов и игра на знания — в «Советах»
 // «День» и «Неделя Батончика» — страницы главной (вкладки «День» внизу нет)
 const TAB_OF = { search: 'search', ask: 'ask', today: 'today', day: 'today', k: 'k', g: 'k', pass: 'pass', growth: 'pass', lib: 't', weeks: 'today', t: 't', c: 't', game: 't', d: 'd', social: 'k', alone: 'k' };
@@ -4308,6 +4451,7 @@ function render(force) {
   else if (r.page === 'ask') html = renderAsk();
   else if (r.page === 'edit') html = renderEditor(r);
   else if (r.page === 'day') html = renderDayPage();
+  else if (r.page === 'pass' && r.id === 'scans') html = renderPassportScans();
   else if (r.page === 'pass') html = r.id === 'summary' ? renderSummary() : r.id === 'lost' ? renderLost() : r.id === 'months' ? renderMonths() : renderPassport();
   else if (r.page === 'social') html = renderSocial();
   else if (r.page === 'growth') html = renderGrowth();
@@ -4884,6 +5028,14 @@ const actions = {
     store.deleteGrowth(el.dataset.id);
   },
   'health-add': () => healthFormSheet(null),
+  'passport-scan-add': addPassportScan,
+  'passport-scan-retry': () => { loadPassportScans(); render(); },
+  'passport-scan-open': (el) => openPassportScan(el.dataset.id),
+  'passport-scan-delete': (el) => deletePassportScan(el.dataset.id),
+  'passport-scan-zoom': (el) => {
+    const zoomed = sheet.querySelector('.scan-image').classList.toggle('zoomed');
+    el.setAttribute('aria-pressed', String(zoomed));
+  },
   'health-edit': (el) => healthSheet(el.dataset.id),
   'health-form': (el) => healthFormSheet(el.dataset.id),
   'health-done': (el) => healthDoneSheet(el.dataset.id),

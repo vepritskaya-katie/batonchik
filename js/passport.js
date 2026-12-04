@@ -176,7 +176,7 @@ export function icsText(rec, petName) {
 }
 
 // Строка записи о здоровье: значок, название, дата и «через 3 дня» / «сделано»
-export function healthRowHtml(rec, today, { action = 'health-edit' } = {}) {
+export function healthRowHtml(rec, today, { action = 'health-edit', showNote = false } = {}) {
   const k = HEALTH_KINDS[rec.kind] || HEALTH_KINDS.other;
   const n = daysBetween(today, rec.date);
   const state = rec.done ? 'done' : n < 0 ? 'overdue' : n <= 7 ? 'soon' : 'planned';
@@ -185,7 +185,7 @@ export function healthRowHtml(rec, today, { action = 'health-edit' } = {}) {
     : `${dayTitle(rec.date, { day: 'numeric', month: 'long' })}${at} · ${dueText(rec.date, today)}`;
   return `<li><button class="health-row ${state}" data-action="${action}" data-id="${rec.id}">
     <span class="health-icon" aria-hidden="true">${k.icon}</span>
-    <span class="health-main"><strong>${escapeHtml(rec.title)}</strong><span>${escapeHtml(when)}</span></span>
+    <span class="health-main"><strong>${escapeHtml(rec.title)}</strong><span>${escapeHtml(when)}</span>${showNote && rec.note ? `<span>${escapeHtml(rec.note)}</span>` : ''}</span>
     ${rec.done ? '<span class="health-done" aria-label="Сделано">✓</span>' : ''}
   </button></li>`;
 }

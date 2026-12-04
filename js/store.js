@@ -210,6 +210,24 @@ function localStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onPet 
       write('bt.monthPhotos', all);
       onMonths(localMonthDates());
     },
+    async loadPassportScans() {
+      return Object.entries(read('bt.passportScans', {})).map(([id, { name, type, addedAt }]) => ({ id, name, type, addedAt }));
+    },
+    async loadPassportScan(id) { return read('bt.passportScans', {})[id]?.data || ''; },
+    async addPassportScan(scan) {
+      const all = read('bt.passportScans', {});
+      const id = newId();
+      const addedAt = Date.now();
+      all[id] = { ...scan, addedAt };
+      // При нехватке места показываем ошибку, а не подтверждение сохранения.
+      localStorage.setItem('bt.passportScans', JSON.stringify(all));
+      return { id, name: scan.name, type: scan.type, addedAt };
+    },
+    async deletePassportScan(id) {
+      const all = read('bt.passportScans', {});
+      delete all[id];
+      localStorage.setItem('bt.passportScans', JSON.stringify(all));
+    },
     // «Учимся оставаться дома» (дневник тренировки «Оставаться одному»): запись — сессия, проверка или вынужденный уход
     newAloneId: () => newId(),
     saveAlone(id, rec) {
@@ -809,6 +827,41 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
       else batch.delete(ref);
       batch.set(doc(db, 'pet', 'months'), { dates: { [String(n)]: photo ? photo.date : deleteField() }, ...meta }, { merge: true });
       try { await batch.commit(); } catch (err) { fail(err); }
+    },
+    // Список документов загружается отдельно от изображений и PDF.
+    async loadPassportScans() {
+      if (!ready()) throw new Error('Войдите в приложение');
+      const { collection, getDocs } = fb.fs;
+      const snap = await getDocs(collection(db, 'passportScans'));
+      return snap.docs.map((d) => {
+        const { name, type, addedAt } = d.data({ serverTimestamps: 'estimate' });
+        return { id: d.id, name, type, addedAt: addedAt?.toMillis() || 0 };
+      });
+    },
+    async loadPassportScan(id) {
+      if (!ready()) throw new Error('Войдите в приложение');
+      const { doc, getDoc } = fb.fs;
+      const snap = await getDoc(doc(db, 'passportScans', id, 'file', 'content'));
+      return snap.data()?.data || '';
+    },
+    async addPassportScan({ name, type, data }) {
+      if (!ready()) throw new Error('Войдите в приложение');
+      const { collection, doc, writeBatch, serverTimestamp } = fb.fs;
+      const scan = doc(collection(db, 'passportScans'));
+      const batch = writeBatch(db);
+      batch.set(scan, { name, type, addedAt: serverTimestamp() });
+      batch.set(doc(scan, 'file', 'content'), { data });
+      await batch.commit();
+      return { id: scan.id, name, type, addedAt: Date.now() };
+    },
+    async deletePassportScan(id) {
+      if (!ready()) throw new Error('Войдите в приложение');
+      const { doc, writeBatch } = fb.fs;
+      const scan = doc(db, 'passportScans', id);
+      const batch = writeBatch(db);
+      batch.delete(scan);
+      batch.delete(doc(scan, 'file', 'content'));
+      await batch.commit();
     },
 
     // ---------- Уведомления ----------
