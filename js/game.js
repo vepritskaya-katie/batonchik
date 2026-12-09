@@ -30,6 +30,7 @@ export const LEVELS = [[0, 'Щенок'], [200, 'Подросток'], [600, 'П
 const REPEAT_GAPS = [1, 3, 7];
 
 const FIELD_RE = /^\*\*(Тема|Ответ|Пояснение|Подробнее):\*\*\s*(.*)$/;
+const IMAGE_RE = /^!\[([^\]]+)\]\((quiz\/[a-z0-9-]+\.webp)\)$/;
 const norm = (s) => String(s).trim().toLowerCase().replace(/ё/g, 'е');
 
 // ---------- Вопросы ----------
@@ -53,7 +54,8 @@ export function parseQuestions(source) {
     else {
       let id = hash(`${q.format}|${norm(q.text)}`);
       if (qs.some((x) => x.id === id)) errors.push(`Вопрос ${where} повторяется.`);
-      else qs.push({ id, format: q.format, text: q.text, topic: q.topic || TOPICS[0], options: q.options, answer: q.answer, why: q.why.trim().replace(/^./, (c) => c.toUpperCase()), more: q.more });
+      else qs.push({ id, format: q.format, text: q.text, topic: q.topic || TOPICS[0], options: q.options, answer: q.answer,
+        why: q.why.trim().replace(/^./, (c) => c.toUpperCase()), more: q.more, ...(q.image ? { image: q.image } : {}) });
     }
     q = null;
   };
@@ -74,6 +76,8 @@ export function parseQuestions(source) {
       continue;
     }
     if (!q || !line) continue;
+    const image = line.match(IMAGE_RE);
+    if (image) { q.image = { alt: image[1], file: image[2] }; field = null; continue; }
     const f = line.match(FIELD_RE);
     if (f) {
       field = null;
@@ -123,10 +127,11 @@ export function lastUsed(players, today) {
 }
 
 // 5 вопросов, у всех игроков одинаковые: сначала те, что ещё никому не попадались, по одному каждого формата.
+// Среди новых раньше показываем вопросы с иллюстрациями.
 // Когда новые кончатся — те, что попадались давнее всего. Порядок «случайный», но одинаковый на обоих телефонах
 export function pickDaily(qs, used, n = DAILY) {
   const rank = (q) => parseInt(hash(`${q.id}:v1`), 36);
-  const fresh = qs.filter((q) => !used.has(q.id)).sort((a, b) => rank(a) - rank(b));
+  const fresh = qs.filter((q) => !used.has(q.id)).sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)) || rank(a) - rank(b));
   const old = qs.filter((q) => used.has(q.id)).sort((a, b) => {
     const da = used.get(a.id);
     const db = used.get(b.id);
