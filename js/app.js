@@ -115,7 +115,7 @@ const S = {
   reads: { items: {}, quiz: {} }, // что прочитано в Библиотеке — у каждого своё
   questions: null,    // вопросы игры (content/igra.md)
   gamePlayers: [],    // игроки: свой документ и чужие (для рейтинга)
-  gameUi: { reveal: null, rep: null }, // разминка: открытое пояснение; повтор ошибок: { day, ids, i, picked }
+  gameUi: { reveal: null, rep: null, pictures: { i: 0, picked: null, right: 0 } },
   vet: null,          // «Срочно»: круглосуточная клиника, наш ветеринар и база, где зарегистрирован чип
   fields: {},         // поля «___» в карточках «Здоровья» («Норма Батончика»): { ключ: { v: значение, d: дата } }
   weeks: [],          // «Неделя Батончика»: { id: воскресенье, joy, choice, sleep, ribs, waist, notes, coat, stool, vigor, ticks, lastTicks, lastWorms }
@@ -1512,6 +1512,7 @@ function renderGame(r) {
   if (Q.error) return tipsPage('game', '<div class="banner warn">Не удалось загрузить вопросы. Проверьте интернет.</div>');
   if (r.id === 'play') return gameRoundHtml();
   if (r.id === 'repeat') return gameRepeatHtml();
+  if (r.id === 'pictures') return gamePicturesHtml();
   return tipsPage('game', gameMainHtml());
 }
 
@@ -1564,6 +1565,7 @@ function gameMainHtml() {
   const mood = done ? (rightCount(rec) === rec.q.length ? '🎉' : '👍') : '🎯';
   const allSeasons = seasons(all, { day: today, q: ids });
   const season = allSeasons[allSeasons.length - 1];
+  const pictures = S.questions.pictures.length;
   return `<section class="card game-hero">
       <div class="game-hero-top">${dogAva(mood, true)}
         <div class="game-hero-text"><p class="eyebrow">Разминка дня${season && season.n > 1 ? ` · сезон ${season.n}` : ''}</p><h2 class="game-title">${title}</h2><p class="muted small">${sub}</p></div></div>
@@ -1571,6 +1573,7 @@ function gameMainHtml() {
       ${rivals}
       ${btn}
     </section>
+    ${pictures ? linkCard('#/game/pictures', '🖼️', 'Язык тела в картинках', `${pictures} ${plural(pictures, 'вопрос', 'вопроса', 'вопросов')} о поведении Батона`) : ''}
     ${repeat}
     ${leagueHtml(me, others, today)}
     ${seasonHtml(me, others, allSeasons)}
@@ -1655,7 +1658,7 @@ function gameRulesHtml() {
     <li><b>Серия 🔥</b> — дни подряд с разминкой; один пропуск в неделю её не обрывает. <b>Вместе 🤝</b> — дни, когда сыграли оба.</li>
     <li><b>Сезон</b> длится, пока не кончатся новые вопросы, потом они идут по второму кругу — начинается следующий сезон. Медаль 🥇 — тому, у кого за сезон больше очков. Новые вопросы, добавленные в игру, попадают в ближайшую разминку.</li>
     <li><b>Неделя</b> — с понедельника по воскресенье, кубок 🏆 — тому, у кого больше очков. Уровни: ${LEVELS.map(([pts, name], i) => `${LEVEL_ICONS[i]} ${escapeHtml(name)}${pts ? ` (${pts})` : ''}`).join(' → ')}.</li>
-    <li>Ответы второго видны только после своей разминки. Свободной игры нет — чтобы вопросы за очки не попадались заранее.</li>
+    <li>Ответы второго видны только после своей разминки. Мини-тест «Язык тела в картинках» можно пройти в любое время. Его результат отображается отдельно от рейтинга.</li>
   </ul></div></details>`;
 }
 
@@ -1676,11 +1679,29 @@ function questionHtml(q, { pos, total, picked, salt, eyebrow, points }) {
   return `<section class="card quiz game-q">
     <div class="quiz-top"><span class="eyebrow">${escapeHtml(eyebrow)} · ${pos + 1} из ${total}</span></div>
     <div class="quiz-track"><span style="width:${Math.round(((pos + (done ? 1 : 0)) / total) * 100)}%"></span></div>
-    <p class="game-format"><span aria-hidden="true">${f.icon}</span> ${escapeHtml(f.title)}</p>
+    ${eyebrow === f.title ? '' : `<p class="game-format"><span aria-hidden="true">${f.icon}</span> ${escapeHtml(f.title)}</p>`}
     <p class="quiz-q">${inline(q.text)}</p>
+    ${q.image ? `<img class="quiz-image" src="content/${escapeHtml(q.image.file)}" width="960" height="640" alt="${escapeHtml(q.image.alt)}">` : ''}
     <div class="quiz-opts${f.defaults && q.options.length === 2 ? ' two' : ''}">${opts}</div>
     ${after}
   </section>`;
+}
+
+function gamePicturesHtml() {
+  const qs = S.questions.pictures;
+  const { i, picked, right } = S.gameUi.pictures;
+  const back = `<a class="back" href="#/game">${BACK_SVG}Игра</a>`;
+  if (!qs.length) return back + '<p class="muted">Вопросов с картинками пока нет.</p>';
+  if (i >= qs.length) {
+    return `${back}<section class="card game-result">
+      <h2>Язык тела в картинках</h2>
+      <p class="quiz-score">${right}<small> из ${qs.length}</small></p>
+      <p class="muted">Верные ответы</p>
+      <button class="btn primary wide" data-action="game-pictures-reset">Пройти ещё раз</button>
+      <a class="btn wide" href="#/game">К игре</a>
+    </section>`;
+  }
+  return back + questionHtml(qs[i], { pos: i, total: qs.length, picked, salt: 'pictures', eyebrow: 'Язык тела в картинках', points: 0 });
 }
 
 function gameRoundHtml() {
@@ -1760,7 +1781,17 @@ function gameRepeatHtml() {
 
 // Ответ в разминке или в повторе: сразу сохраняем — продолжить можно с любого телефона
 function gamePick(k) {
-  if (!canWrite() || !S.questions || S.questions.error) return;
+  if (!S.questions || S.questions.error) return;
+  if (route().id === 'pictures') {
+    const run = S.gameUi.pictures;
+    const q = S.questions.pictures[run.i];
+    if (!q || run.picked != null || !q.options[k]) return;
+    run.picked = k;
+    if (k === q.answer) run.right++;
+    render();
+    return;
+  }
+  if (!canWrite()) return;
   const today = gameDay();
   const { me, all } = gamePlayers();
   if (route().id === 'repeat') {
@@ -1801,6 +1832,10 @@ function gameNext() {
   if (route().id === 'repeat') {
     const st = S.gameUi.rep;
     if (st) Object.assign(st, { i: st.i + 1, picked: null, lastPaid: false });
+  } else if (route().id === 'pictures') {
+    const run = S.gameUi.pictures;
+    if (run.picked == null) return;
+    Object.assign(run, { i: run.i + 1, picked: null });
   } else S.gameUi.reveal = null;
   render();
   window.scrollTo(0, 0);
@@ -4423,7 +4458,7 @@ function onHashChange() {
 // Название страницы для кнопки «Назад»; для правки карточки — нет (туда не возвращаемся)
 const PAGE_TITLES = { search: 'Поиск', today: 'Главная', day: 'День', k: 'Тренировки', g: 'Тренировки', pass: 'Паспорт', growth: 'Рост и вес', lib: 'Библиотека', weeks: 'Неделя Батончика', t: 'Практика', c: 'Практика', game: 'Игра', d: 'Дневник', me: 'Настройки', ask: 'Спросить', social: 'Новое для Батончика', alone: 'Учимся оставаться дома' };
 // Вложенные страницы со своим названием для «Назад»
-const SUB_TITLES = { 'pass/summary': 'Для ветеринара', 'pass/lost': 'Если потерялся', 'pass/months': 'Как рос', 'pass/scans': 'Сканы ветпаспорта', 'game/play': 'Разминка', 'game/repeat': 'Повтор ошибок', 'alone/go': 'Сессия' };
+const SUB_TITLES = { 'pass/summary': 'Для ветеринара', 'pass/lost': 'Если потерялся', 'pass/months': 'Как рос', 'pass/scans': 'Сканы ветпаспорта', 'game/play': 'Разминка', 'game/repeat': 'Повтор ошибок', 'game/pictures': 'Язык тела в картинках', 'alone/go': 'Сессия' };
 // Какая вкладка внизу подсвечена: игры с собакой живут во вкладке «Тренировки», Практика, заметки каналов и игра на знания — в «Советах»
 // «День» и «Неделя Батончика» — страницы главной (вкладки «День» внизу нет)
 const TAB_OF = { search: 'search', ask: 'ask', today: 'today', day: 'today', k: 'k', g: 'k', pass: 'pass', growth: 'pass', lib: 't', weeks: 'today', t: 't', c: 't', game: 't', d: 'd', social: 'k', alone: 'k' };
@@ -5144,6 +5179,11 @@ const actions = {
   'game-pick': (el) => gamePick(+el.dataset.k),
   'game-invite-off': () => { lsSet('bt.gameInvite', 'off'); render(); },
   'game-next': () => gameNext(),
+  'game-pictures-reset': () => {
+    S.gameUi.pictures = { i: 0, picked: null, right: 0 };
+    render();
+    window.scrollTo(0, 0);
+  },
   'vet-edit': () => vetSheet(),
   'fill-edit': (el) => fillSheet(el.dataset.card, el.dataset.n),
   'chip-edit': () => chipSheet(),

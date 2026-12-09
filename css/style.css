@@ -1091,6 +1091,7 @@ a.story-date { color: inherit; text-decoration: none; }
 .quiz-track { height: 4px; margin: 10px 0 16px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .quiz-track span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .quiz-q { font: 600 19px/1.4 "Manrope", sans-serif; letter-spacing: -.01em; margin: 0 0 14px; }
+.quiz-image { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 auto 14px; border-radius: 14px; }
 .quiz-opts { display: grid; gap: 8px; }
 .quiz-opt {
   width: 100%; min-height: 52px; padding: 12px 14px; border-radius: 14px; text-align: left; cursor: pointer;
