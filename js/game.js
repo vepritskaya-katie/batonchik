@@ -127,10 +127,11 @@ export function lastUsed(players, today) {
 }
 
 // 5 вопросов, у всех игроков одинаковые: сначала те, что ещё никому не попадались, по одному каждого формата.
+// Среди новых раньше показываем вопросы с иллюстрациями.
 // Когда новые кончатся — те, что попадались давнее всего. Порядок «случайный», но одинаковый на обоих телефонах
 export function pickDaily(qs, used, n = DAILY) {
   const rank = (q) => parseInt(hash(`${q.id}:v1`), 36);
-  const fresh = qs.filter((q) => !used.has(q.id)).sort((a, b) => rank(a) - rank(b));
+  const fresh = qs.filter((q) => !used.has(q.id)).sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)) || rank(a) - rank(b));
   const old = qs.filter((q) => used.has(q.id)).sort((a, b) => {
     const da = used.get(a.id);
     const db = used.get(b.id);
