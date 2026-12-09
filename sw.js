@@ -1,7 +1,7 @@
 // Работа без интернета: файлы приложения и памятки хранятся на телефоне.
 // При наличии сети всегда берётся свежая версия, без сети — сохранённая.
 
-const VERSION = 'batonchik-v50';
+const VERSION = 'batonchik-v51';
 const SDK = 'https://www.gstatic.com/firebasejs/12.19.0/';
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
@@ -12,6 +12,9 @@ const APP_FILES = [
   'content/priuchenie-k-kletke-14-dney.pdf',
   'content/quiz/licks-face.webp', 'content/quiz/tucked-tail.webp', 'content/quiz/tugs-clothes.webp',
   'content/quiz/play-bow.webp', 'content/quiz/yawns.webp',
+  'content/quiz/tail-neutral.webp', 'content/quiz/tail-high.webp', 'content/quiz/tail-soft-wag.webp',
+  'content/quiz/tail-fast-high-wag.webp', 'content/quiz/tail-low-slow-wag.webp',
+  'content/quiz/tail-stiff-straight.webp', 'content/quiz/tail-arched.webp',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'img/merle.svg',
 ];
 const SDK_FILES = ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map((f) => SDK + f);
