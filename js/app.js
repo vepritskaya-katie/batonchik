@@ -24,6 +24,7 @@ import {
   socialSummary, reactionLine, LOST_STEPS, hasLostPhones, lostLines, lostText, lostPosterHtml, lostPosterImage,
 } from './care.js';
 import * as AL from './alone.js';
+import { trainingPlaces } from './training-places.js';
 
 // Настройки Firebase читаем отдельно: если в файле ошибка, приложение всё равно откроется
 let firebaseConfig = null;
@@ -2761,6 +2762,13 @@ function catalogBody(tab, { showTitle = false, fold = false } = {}) {
   return `${errors}${loose}${groups}`;
 }
 
+const TRAINING_ILLUSTRATIONS = {
+  prohodim: 'Батончик ждёт у двери, остаётся на месте при открытии и проходит вместе с человеком.',
+  stoy: 'Батончик идёт на поводке, останавливается по сигналу и получает награду на месте.',
+  mozhno: 'Батончик ждёт у миски, получает разрешение и начинает есть.',
+  nelzya: 'Батончик отвлекается от пледа на диване и переключается на игрушку.',
+};
+
 function renderCard(tab, id) {
   // Старая ссылка на переименованную карточку (#/k/odinochestvo) открывает новую
   const card = findCard(tab, id) || findCard(...newRef(`${tab}/${id}`).split('/'));
@@ -2796,12 +2804,15 @@ function renderCard(tab, id) {
   }, card.title + '\n\n' + card.blocks.map((b) => b.title + '\n' + plainText(b.content)).join('\n\n'));
 
   const p = cardProgress(tab, card);
+  const illustration = tab === 'k' && Object.hasOwn(TRAINING_ILLUSTRATIONS, card.id)
+    ? `<img class="training-illustration" src="content/illustrations/${card.id}.png" width="1200" height="245" alt="${escapeHtml(TRAINING_ILLUSTRATIONS[card.id])}">` : '';
   const prog = p.mastered ? '<p class="card-prog ok big">✓ Освоено</p>'
     : (p.total ? `<p class="muted">Освоено шагов: ${p.done} из ${p.total}</p>` : '');
   return `${back}
     <div class="page-head"><h1 class="card-title">${inline(card.name)}</h1>
       ${canWrite() ? `<a class="btn small" href="#/edit/${tab}/${card.id}">Изменить</a>` : ''}</div>
     ${card.subtitle ? `<p class="card-sub big">${inline(card.subtitle)}</p>` : ''}
+    ${illustration}
     ${`${tab}/${card.id}` === AL.ALONE_CARD ? '<a class="btn primary card-diary" href="#/alone">🏠 Учимся оставаться дома</a>' : ''}
     ${tab === 'k' ? `<p class="reps-line">🎯 Повторов в день: <b>${card.reps || MIN_REPS}</b>${canWrite() ? ` <a href="#/edit/k/${card.id}">изменить</a>` : ''}</p>` : ''}
     ${prog}
@@ -3626,21 +3637,21 @@ function careSheet(id) {
 
 // ---------- Где команда получается ----------
 
-const PLACES = [['home', '🏠', 'Дома'], ['yard', '🌳', 'Во дворе'], ['street', '🏙️', 'Среди отвлечений']];
 const placeId = (tab, card, p) => `lvl_${tab}_${card.id}_${p}`;
 function placesHtml(tab, card) {
+  const places = trainingPlaces(card.id);
   return `<section class="places">
     <p class="places-title">Где уже получается</p>
-    <div class="places-row">${PLACES.map(([p, icon, label]) => {
+    <div class="places-row" style="--places-count: ${places.length}">${places.map(([p, icon, label]) => {
       const on = !!getMark(placeId(tab, card, p));
       return `<button class="place-btn${on ? ' on' : ''}" data-action="mark" data-id="${placeId(tab, card, p)}" aria-pressed="${on}"${canWrite() ? '' : ' disabled'}>
         <span aria-hidden="true">${on ? '✓' : icon}</span>${label}</button>`;
     }).join('')}</div>
-    <p class="muted small">Отмечайте, когда получается 8 раз из 10. Сначала дома, потом во дворе, потом там, где люди, собаки и запахи.</p>
+    <p class="muted small">Отмечайте место, когда упражнение получается уверенно в нескольких подходящих ситуациях.</p>
   </section>`;
 }
 function placesMini(tab, card) {
-  const on = PLACES.filter(([p]) => getMark(placeId(tab, card, p)));
+  const on = trainingPlaces(card.id).filter(([p]) => getMark(placeId(tab, card, p)));
   return on.length ? `<span class="card-places" aria-label="Получается: ${on.map(([, , l]) => l.toLowerCase()).join(', ')}">${on.map(([, icon]) => icon).join(' ')}</span>` : '';
 }
 
