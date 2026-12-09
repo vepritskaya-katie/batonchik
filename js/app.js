@@ -1659,6 +1659,10 @@ function gameRulesHtml() {
   </ul></div></details>`;
 }
 
+function questionImageHtml(q) {
+  return q.image ? `<img class="quiz-image" src="content/${escapeHtml(q.image.file)}" alt="${escapeHtml(q.image.alt)}">` : '';
+}
+
 // Карточка вопроса: до ответа — варианты, после — что верно, пояснение и «Подробнее»
 function questionHtml(q, { pos, total, picked, salt, eyebrow, points }) {
   const f = formatOf(q);
@@ -1678,6 +1682,7 @@ function questionHtml(q, { pos, total, picked, salt, eyebrow, points }) {
     <div class="quiz-track"><span style="width:${Math.round(((pos + (done ? 1 : 0)) / total) * 100)}%"></span></div>
     <p class="game-format"><span aria-hidden="true">${f.icon}</span> ${escapeHtml(f.title)}</p>
     <p class="quiz-q">${inline(q.text)}</p>
+    ${questionImageHtml(q)}
     <div class="quiz-opts${f.defaults && q.options.length === 2 ? ' two' : ''}">${opts}</div>
     ${after}
   </section>`;
@@ -1722,6 +1727,7 @@ function gameResultHtml(me, others, rec, today) {
     }).join('');
     return `<li class="${ok ? 'right' : 'wrong'}"><span class="rv-mark" aria-label="${ok ? 'верно' : 'ошибка'}">${ok ? '✓' : '✗'}</span><div>
       <p class="rv-q">${inline(q.text)}</p>
+      ${questionImageHtml(q)}
       <p class="rv-a">Ответ: «${inline(q.options[q.answer])}»${!ok && q.options[yours] != null ? ` · ваш: «${inline(q.options[yours])}»` : ''}</p>
       ${theirs ? `<p class="rv-rivals">${theirs}</p>` : ''}
       ${q.more ? `<a class="game-more" href="${escapeHtml(q.more.href)}">Подробнее ›</a>` : ''}</div></li>`;
