@@ -18,7 +18,6 @@ export const FORMATS = [
   { key: 'feel', title: 'Что он чувствует?', icon: '🐾' },
   { key: 'word', title: 'Что значит слово?', icon: '🔤' },
 ];
-const PICTURE_FORMAT = { key: 'picture', title: 'Язык тела в картинках', icon: '🖼️' };
 export const TOPICS = ['Поведение', 'Тренировки и игры', 'Здоровье', 'Питание', 'Уход и амуниция', 'Город и поездки', 'Активность и спорт'];
 
 export const DAILY = 5;      // вопросов в разминке
@@ -31,14 +30,12 @@ export const LEVELS = [[0, 'Щенок'], [200, 'Подросток'], [600, 'П
 const REPEAT_GAPS = [1, 3, 7];
 
 const FIELD_RE = /^\*\*(Тема|Ответ|Пояснение|Подробнее):\*\*\s*(.*)$/;
-const IMAGE_RE = /^!\[([^\]]+)\]\((quiz\/[a-z0-9-]+\.webp)\)$/;
 const norm = (s) => String(s).trim().toLowerCase().replace(/ё/g, 'е');
 
 // ---------- Вопросы ----------
 
 export function parseQuestions(source) {
   const qs = [];
-  const pictures = [];
   const errors = [];
   let format = null;
   let q = null;
@@ -53,13 +50,10 @@ export function parseQuestions(source) {
     if (q.options.length < 2) errors.push(`Вопрос ${where}: нужно хотя бы два варианта ответа.`);
     else if (q.answer < 0) errors.push(`Вопрос ${where}: не отмечен правильный ответ («- * » или «**Ответ:**»).`);
     else if (q.topic && !TOPICS.includes(q.topic)) errors.push(`Вопрос ${where}: неизвестная тема «${q.topic}».`);
-    else if (q.format === 'picture' && !q.image) errors.push(`Вопрос ${where}: нужна иллюстрация из папки quiz.`);
     else {
-      const id = hash(`${q.format}|${norm(q.text)}`);
-      const bank = q.format === 'picture' ? pictures : qs;
-      if (bank.some((x) => x.id === id)) errors.push(`Вопрос ${where} повторяется.`);
-      else bank.push({ id, format: q.format, text: q.text, topic: q.topic || TOPICS[0], options: q.options, answer: q.answer,
-        why: q.why.trim().replace(/^./, (c) => c.toUpperCase()), more: q.more, ...(q.image ? { image: q.image } : {}) });
+      let id = hash(`${q.format}|${norm(q.text)}`);
+      if (qs.some((x) => x.id === id)) errors.push(`Вопрос ${where} повторяется.`);
+      else qs.push({ id, format: q.format, text: q.text, topic: q.topic || TOPICS[0], options: q.options, answer: q.answer, why: q.why.trim().replace(/^./, (c) => c.toUpperCase()), more: q.more });
     }
     q = null;
   };
@@ -68,8 +62,7 @@ export function parseQuestions(source) {
     const h1 = line.match(/^#\s+(.*)$/);
     if (h1) {
       finish();
-      const title = norm(h1[1]);
-      format = title === norm(PICTURE_FORMAT.title) ? PICTURE_FORMAT : FORMATS.find((f) => norm(f.title) === title) || null;
+      format = FORMATS.find((f) => norm(f.title) === norm(h1[1])) || null;
       if (!format) errors.push(`Неизвестный формат «${h1[1]}» — вопросы под ним пропущены.`);
       continue;
     }
@@ -81,8 +74,6 @@ export function parseQuestions(source) {
       continue;
     }
     if (!q || !line) continue;
-    const image = line.match(IMAGE_RE);
-    if (image) { q.image = { alt: image[1], file: image[2] }; field = null; continue; }
     const f = line.match(FIELD_RE);
     if (f) {
       field = null;
@@ -105,10 +96,10 @@ export function parseQuestions(source) {
     if (field === 'why') q.why += ` ${line}`;
   }
   finish();
-  return { qs, pictures, byId: new Map(qs.map((x) => [x.id, x])), errors };
+  return { qs, byId: new Map(qs.map((x) => [x.id, x])), errors };
 }
 
-export const formatOf = (q) => q.format === 'picture' ? PICTURE_FORMAT : FORMATS.find((f) => f.key === q.format) || FORMATS[0];
+export const formatOf = (q) => FORMATS.find((f) => f.key === q.format) || FORMATS[0];
 // «Правда / Миф» и «Можно / Опасно» — всегда в этом порядке, остальные варианты перемешаны (одинаково весь день)
 export function optionOrder(q, salt) {
   const order = q.options.map((_, k) => k);
