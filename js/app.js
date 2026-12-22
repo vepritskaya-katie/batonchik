@@ -2799,10 +2799,15 @@ function catalogBody(tab, { showTitle = false, fold = false } = {}) {
 }
 
 const TRAINING_ILLUSTRATIONS = {
-  prohodim: 'Батончик ждёт у двери, остаётся на месте при открытии и проходит вместе с человеком.',
-  stoy: 'Батончик идёт на поводке, останавливается по сигналу и получает награду на месте.',
-  mozhno: 'Батончик ждёт у миски, получает разрешение и начинает есть.',
-  nelzya: 'Батончик отвлекается от пледа на диване и переключается на игрушку.',
+  prohodim: { alt: 'Батончик ждёт у двери, остаётся на месте при открытии и проходит вместе с человеком.' },
+  stoy: { alt: 'Батончик идёт на поводке, останавливается по сигналу и получает награду на месте.' },
+  mozhno: { alt: 'Батончик ждёт у миски, получает разрешение и начинает есть.' },
+  nelzya: { alt: 'Батончик отвлекается от пледа на диване и переключается на игрушку.' },
+  'spokoynye-vstrechi-s-sobakami': {
+    width: 832,
+    height: 576,
+    alt: 'Сначала взгляд на собаку, маркер «Да!» и лакомство из руки. На втором этапе Батончик сначала сам отворачивается, затем получает маркер и лакомство.',
+  },
 };
 
 function renderCard(tab, id) {
@@ -2840,8 +2845,9 @@ function renderCard(tab, id) {
   }, card.title + '\n\n' + card.blocks.map((b) => b.title + '\n' + plainText(b.content)).join('\n\n'));
 
   const p = cardProgress(tab, card);
-  const illustration = tab === 'k' && Object.hasOwn(TRAINING_ILLUSTRATIONS, card.id)
-    ? `<img class="training-illustration" src="content/illustrations/${card.id}.png" width="1200" height="245" alt="${escapeHtml(TRAINING_ILLUSTRATIONS[card.id])}">` : '';
+  const picture = tab === 'k' && Object.hasOwn(TRAINING_ILLUSTRATIONS, card.id) ? TRAINING_ILLUSTRATIONS[card.id] : null;
+  const illustration = picture
+    ? `<img class="training-illustration" src="content/illustrations/${card.id}.png" width="${picture.width || 1200}" height="${picture.height || 245}" alt="${escapeHtml(picture.alt)}">` : '';
   const prog = p.mastered ? '<p class="card-prog ok big">✓ Освоено</p>'
     : (p.total ? `<p class="muted">Освоено шагов: ${p.done} из ${p.total}</p>` : '');
   return `${back}

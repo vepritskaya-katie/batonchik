@@ -1,7 +1,7 @@
 // Работа без интернета: файлы приложения и памятки хранятся на телефоне.
 // При наличии сети всегда берётся свежая версия, без сети — сохранённая.
 
-const VERSION = 'batonchik-v55';
+const VERSION = 'batonchik-v56';
 const SDK = 'https://www.gstatic.com/firebasejs/12.19.0/';
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
@@ -9,6 +9,7 @@ const APP_FILES = [
   'fonts/manrope-cyrillic.woff2', 'fonts/manrope-latin.woff2', 'fonts/lora-cyrillic.woff2', 'fonts/lora-latin.woff2',
   'content/komandy.md', 'content/igry.md', 'content/sovety.md', 'content/rasporyadok.md', 'content/kanaly.md', 'content/biblioteka.md', 'content/igra.md',
   'js/training-places.js', 'content/illustrations/prohodim.png', 'content/illustrations/stoy.png', 'content/illustrations/mozhno.png', 'content/illustrations/nelzya.png',
+  'content/illustrations/spokoynye-vstrechi-s-sobakami.png',
   'content/priuchenie-k-kletke-14-dney.pdf',
   'content/quiz/barks.webp', 'content/quiz/fixed-gaze.webp', 'content/quiz/jumps-up.webp', 'content/quiz/licks-face.webp',
   'content/quiz/play-bow.webp', 'content/quiz/restless-indoors.webp', 'content/quiz/tugs-clothes.webp', 'content/quiz/yawns.webp',
