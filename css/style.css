@@ -745,30 +745,42 @@ body[data-tab="today"] { --wash: #f3e9da; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body[data-tab="today"] { --wash: #1f1c16; } }
 :root[data-theme="dark"] body[data-tab="today"] { --wash: #1f1c16; }
 body[data-tab="today"] .hero.no-photo { background: var(--hero) url(../img/merle.svg) center / 380px auto; }
-body[data-tab="today"] .hero.no-photo .hero-empty { display: none; }
 body[data-tab="today"] .hero.no-photo .hero-copy { background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--hero) 50%, transparent) 40%, color-mix(in srgb, var(--hero) 86%, transparent) 80%); }
+
+/* ---------- Фото в карточках ---------- */
+.photo-frame {
+  position: relative; display: block; width: 100%; max-width: 480px; aspect-ratio: 16 / 9;
+  margin-inline: auto; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--surface-2);
+}
+.photo-frame > img {
+  position: absolute; left: var(--photo-left, 0%); top: var(--photo-top, 0%);
+  width: var(--photo-width, 100%); height: var(--photo-height, 100%); max-width: none; object-fit: contain;
+}
+.photo-crop-stage { cursor: grab; touch-action: none; }
+.photo-crop-stage:active { cursor: grabbing; }
+.photo-crop-stage > img { user-select: none; pointer-events: none; }
+.profile-photo-editor p { margin: 0; }
+.profile-photo-editor input[type="range"] { min-height: 36px; margin: 0; padding: 0; accent-color: var(--accent); }
+.profile-photo-editor .form-actions { margin-top: 0; }
 
 /* ---------- Фото и прогресс дня ---------- */
 .hero {
-  position: relative; overflow: hidden; margin: 0 0 16px; min-height: 280px; border-radius: 24px;
-  background: var(--hero); color: #fff; box-shadow: var(--shadow); display: flex; align-items: flex-end;
+  overflow: hidden; margin: 0 0 16px; border-radius: 24px;
+  background: var(--hero); color: #fff; box-shadow: var(--shadow); display: flex; flex-direction: column;
 }
-.hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
-.hero-empty { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 110px; color: rgba(255, 255, 255, .18); }
-.hero-empty svg { width: 96px; height: 96px; }
-.hero-copy {
-  position: relative; z-index: 1; width: 100%; padding: 56px 20px 20px;
-  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--hero) 55%, transparent) 35%, color-mix(in srgb, var(--hero) 94%, transparent) 75%);
-}
-.hero.no-photo .hero-copy { background: none; }
+.hero.no-photo { min-height: 280px; }
+.hero-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
+.hero-media { width: calc(100% - 32px); max-width: 440px; background: rgba(255, 255, 255, .08); }
+.hero-copy { padding: 16px 20px 20px; }
+.hero.no-photo .hero-copy { margin-top: auto; padding-top: 40px; }
 .hero-pill {
-  position: absolute; z-index: 2; top: 18px; left: 18px; display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 12px; border-radius: 99px; background: color-mix(in srgb, var(--hero) 55%, rgba(0, 0, 0, .55)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 99px; background: color-mix(in srgb, var(--hero) 55%, rgba(0, 0, 0, .55));
   font-size: 13px; font-weight: 600;
 }
 .hero-pill i { width: 7px; height: 7px; border-radius: 50%; background: #f0cfae; }
 .hero-photo-btn {
-  position: absolute; z-index: 2; top: 16px; right: 16px; min-height: 40px; padding: 6px 14px; border-radius: 99px; cursor: pointer;
+  min-height: 40px; padding: 6px 14px; border-radius: 99px; cursor: pointer;
   border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 14px; font-weight: 700;
 }
 .hero h2 { margin: 0 0 6px; font-size: 28px; font-weight: 650; line-height: 1.12; letter-spacing: -.02em; color: #fff; }
@@ -866,13 +878,11 @@ button.mini-count { text-decoration: underline dotted; text-underline-offset: 3p
 }
 .id-body { padding: 18px 18px 20px; }
 .id-photo {
-  position: relative; display: grid; place-items: center; align-content: center; gap: 6px; width: 100%; aspect-ratio: 4 / 3; margin: 0 0 18px; padding: 0;
-  border: 1px dashed rgba(255, 255, 255, .35); border-radius: 18px; overflow: hidden; cursor: pointer;
+  display: grid; place-items: center; align-content: center; gap: 6px; max-width: 440px; margin-bottom: 18px;
+  border: 1px dashed rgba(255, 255, 255, .35); border-radius: 18px; cursor: pointer;
   background: rgba(255, 255, 255, .07); color: rgba(255, 255, 255, .7); font: inherit; font-size: 14px; font-weight: 600;
 }
 .id-photo:has(img) { border: 0; }
-.id-photo:not(:has(img)) { aspect-ratio: 16 / 7; }
-.id-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
 .id-photo svg { width: 44px; height: 44px; }
 .id-label { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .55); }
 .id-body h2 { margin: 2px 0 16px; font-size: 30px; font-weight: 650; letter-spacing: -.02em; color: #fff; }
@@ -943,7 +953,7 @@ a.id-stat::after { content: "›"; position: absolute; top: 6px; right: 10px; co
 
 /* ---------- Дневник ---------- */
 .story-feature {
-  display: grid; grid-template-columns: 64px 1fr; gap: 16px; margin: 0 0 18px; padding: 22px 18px;
+  display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; margin: 0 0 18px; padding: 22px 18px;
   border-radius: 22px; background: var(--hero); color: #fff; box-shadow: var(--shadow);
   scroll-margin-top: 80px;
 }
@@ -959,21 +969,15 @@ a.story-date { color: inherit; text-decoration: none; }
 .story-feature h2 { margin: 6px 0 10px; font-size: 24px; line-height: 1.15; color: #fff; }
 .story-text { color: rgba(255, 255, 255, .86); font-size: 15px; line-height: 1.55; }
 .story-feature .btn { margin-top: 14px; background: transparent; color: #fff; border-color: rgba(255, 255, 255, .4); }
-.story-photo { display: block; width: 100%; max-height: 320px; object-fit: cover; border-radius: 14px; margin: 4px 0 12px; }
-/* Фото в заметке: одно — во всю ширину, несколько — лента, которую листают пальцем */
-.photo-one, .photo-strip { margin: 4px 0 12px; }
+/* Несколько фото в заметке листаются горизонтально. */
+.story-photo, .photo-one, .photo-strip { max-width: 480px; margin: 4px auto 12px; }
 .photo-strip {
   display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
   scrollbar-width: none; overscroll-behavior-x: contain;
 }
 .photo-strip::-webkit-scrollbar { display: none; }
-.photo-open {
-  position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 14px; overflow: hidden;
-  background: var(--surface-2); cursor: zoom-in;
-}
-.photo-open img { display: block; width: 100%; height: 100%; max-height: 320px; object-fit: cover; }
-.photo-strip .photo-open { flex: none; width: 84%; height: 240px; scroll-snap-align: start; }
-.photo-strip .photo-open img { max-height: none; }
+.photo-open { border-radius: 14px; cursor: zoom-in; }
+.photo-strip .photo-open { flex: none; width: 84%; margin-inline: 0; scroll-snap-align: start; }
 .photo-n {
   position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 99px;
   background: rgba(0, 0, 0, .5); color: #fff; font-size: 13px; font-weight: 600;
@@ -996,8 +1000,7 @@ a.story-date { color: inherit; text-decoration: none; }
 }
 /* Фото в форме заметки: плитки с крестиком */
 .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
-.thumb { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb { border-radius: 12px; }
 .thumb.busy { display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .thumb-x {
   position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; border: 0; border-radius: 50%;
@@ -1197,7 +1200,6 @@ a.story-date { color: inherit; text-decoration: none; }
 .day-story h3 { margin: 4px 0 8px; font-size: 18px; }
 .day-story p { margin: 0 0 10px; }
 .day-story .eyebrow { color: color-mix(in srgb, var(--mk-story) 80%, var(--text)); }
-.story-photo.ph { height: 180px; border-radius: 14px; background: var(--surface-2); margin: 4px 0 12px; }
 .story-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .story-actions .btn { margin-top: 0; }
 .story-feature.empty { grid-template-columns: 1fr; }
@@ -1267,9 +1269,8 @@ a.story-date { color: inherit; text-decoration: none; }
 .story-page-text p { margin: 0 0 14px; }
 /* Фото друг под другом во всю ширину, без обрезки; нажатие — на весь экран */
 .story-page-photos { display: grid; gap: 12px; margin: 0 0 24px; }
-.page-photo { display: block; width: 100%; padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: var(--surface-2); cursor: zoom-in; }
-.page-photo img { display: block; width: 100%; height: auto; }
-.page-photo.ph { aspect-ratio: 4 / 3; }
+.page-photo { border-radius: 18px; }
+button.page-photo { cursor: zoom-in; }
 .story-page-nav { display: grid; gap: 0; margin-top: 8px; }
 
 /* ---------- «Пора в туалет» ---------- */
@@ -1384,8 +1385,8 @@ details.blk-fold[open] > summary .fold-chev { transform: rotate(180deg); }
 /* ---------- Если потерялся ---------- */
 .poster { margin: 0 0 14px; border-radius: 18px; overflow: hidden; background: #fff; color: #111; box-shadow: var(--shadow); border: 1px solid var(--line); }
 .poster-title { margin: 0; padding: 12px 16px; background: #c62f24; color: #fff; text-align: center; font: 800 22px/1.2 "Manrope", sans-serif; text-transform: uppercase; letter-spacing: .02em; }
-.poster-photo { display: block; width: 100%; aspect-ratio: 1120 / 780; object-fit: cover; }
-.poster-photo.empty { display: grid; place-items: center; background: #eee; color: #777; font-size: 15px; }
+.poster-photo { display: block; width: 100%; height: auto; }
+.poster-photo.empty { display: grid; place-items: center; aspect-ratio: 16 / 9; background: #eee; color: #777; font-size: 15px; }
 .poster p { margin: 0; padding: 0 16px; }
 .poster-name { padding-top: 14px !important; font: 800 22px/1.25 "Manrope", sans-serif; }
 .poster-name span { font-weight: 600; font-size: 16px; color: #444; }
@@ -1401,22 +1402,20 @@ details.blk-fold[open] > summary .fold-chev { transform: rotate(180deg); }
 .lost-steps li { margin: 0 0 10px; line-height: 1.45; }
 
 /* ---------- Фото месяца ---------- */
-.month-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.month-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 560px; margin-inline: auto; }
 .month-tile {
-  position: relative; display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: 18px; overflow: hidden; cursor: pointer;
-  background: var(--surface-2); color: var(--text); font: inherit;
+  display: grid; align-content: start; padding: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; cursor: pointer;
+  background: var(--surface); color: var(--text); font: inherit; text-align: left;
 }
-.month-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.month-tile .photo-frame { border-radius: 0; }
 .month-label {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 10px 8px; text-align: left; font-weight: 700; font-size: 14.5px; color: #fff;
-  background: linear-gradient(transparent, rgba(0, 0, 0, .55));
+  display: block; padding: 6px 10px 8px; font-weight: 700; font-size: 14.5px;
 }
-.month-label small { display: block; font-weight: 500; font-size: 12.5px; opacity: .9; }
+.month-label small { display: block; font-weight: 500; font-size: 12.5px; color: var(--muted); }
 .month-tile.empty { border: 1.5px dashed color-mix(in srgb, var(--accent) 35%, transparent); background: none; }
-.month-tile.empty .month-label { color: var(--text-2); background: none; }
-.month-plus { position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; color: var(--accent); }
-.month-big { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--surface-2); cursor: zoom-in; }
-.month-big img { display: block; width: 100%; height: auto; }
+.month-tile.empty .month-label { color: var(--text-2); }
+.month-plus { display: grid; place-items: center; font-size: 34px; color: var(--accent); background: none; }
+.month-big { cursor: zoom-in; }
 
 /* ---------- Печать (сводка для ветеринара → PDF) ---------- */
 @media print {
@@ -1429,13 +1428,13 @@ details.blk-fold[open] > summary .fold-chev { transform: rotate(180deg); }
 
 /* Фото месяца в календаре дневника: снимок вместо кружка с числом */
 .cal-cell.month-photo .cal-num {
-  background-color: var(--sand); background-size: cover; background-position: center;
-  color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .75); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--mk-health);
+  width: 32px; height: auto; aspect-ratio: 16 / 9; margin-block: 8px; border-radius: 5px;
+  background-color: var(--sand); background-size: contain; background-position: center; background-repeat: no-repeat;
+  color: #fff; text-shadow: 0 1px 3px #000; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--mk-health);
 }
 .photo-key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: linear-gradient(135deg, #e9d7b8, #6f8f5a); box-shadow: 0 0 0 1.5px var(--mk-health); }
 .day-month { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; }
-.day-month-img { flex: none; width: 76px; height: 76px; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--surface-2); cursor: zoom-in; }
-.day-month-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.day-month-img { flex: none; width: 96px; margin-inline: 0; cursor: zoom-in; }
 .day-month strong { display: block; margin-top: 2px; font-size: 16px; }
 .day-month .text-link { min-height: 32px; }
 
@@ -1815,10 +1814,10 @@ button.choice.on { background: var(--accent-soft); border-color: var(--accent); 
 .ask-attach:disabled { opacity: .4; }
 .ask-att { display: flex; align-items: center; gap: 10px; padding: 4px 4px 0; }
 .ask-att[hidden] { display: none; }
-.ask-att img { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; }
+.ask-att-photo { flex: none; width: 64px; margin-inline: 0; border-radius: 8px; }
 .ask-att .small { flex: 1; min-width: 0; }
 .ask-att-x { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); font-size: 16px; cursor: pointer; }
-.ask-msg.me .ask-img { display: block; width: 100%; max-width: 220px; border-radius: 12px; }
+.ask-img { width: min(220px, 70vw); max-width: 100%; border-radius: 12px; }
 .ask-msg.me.has-img { padding: 6px; }
 .ask-msg.me.has-img p { padding: 6px 8px 2px; }
 .ask-input {
