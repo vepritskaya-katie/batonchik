@@ -23,7 +23,7 @@ export async function pickPhoto() {
   return files[0] || null;
 }
 
-function loadImage(url) {
+export function loadImage(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const timer = setTimeout(() => reject(new Error('Фото открывается слишком долго')), 30000);
@@ -33,9 +33,37 @@ function loadImage(url) {
   });
 }
 
-// max — длинная сторона в пикселях; limit — предельная длина строки
-export async function compressPhoto(file, { max = 1280, quality = 0.8, limit = 850000 } = {}) {
-  const url = URL.createObjectURL(file);
+// Рамка записывается параметром MIME в той же строке с фото.
+// Сам JPEG остаётся целым и открывается как обычный data URL.
+export function readProfilePhoto(value) {
+  const data = typeof value === 'string' ? value : '';
+  const framed = data.match(/^(data:image\/[a-z0-9.+-]+);baton-frame=([^;]*)(;base64,)/i);
+  if (!framed) return { data, crop: null };
+  const [x, y, width, height, ...extra] = framed[2].split('~').map(Number);
+  const valid = !extra.length && [x, y, width, height].every(Number.isFinite)
+    && x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000001 && y + height <= 1.000001;
+  return {
+    data: framed[1] + framed[3] + data.slice(framed[0].length),
+    crop: valid ? { x, y, width, height } : null,
+  };
+}
+
+export function writeProfilePhoto(data, crop) {
+  if (!crop) return data;
+  const bounds = [crop.x, crop.y, crop.width, crop.height].join('~');
+  return data.replace(/^(data:image\/[a-z0-9.+-]+);base64,/i, `$1;baton-frame=${bounds};base64,`);
+}
+
+export function photoCropStyle(crop) {
+  if (!crop) return '';
+  const { x, y, width, height } = crop;
+  return `--photo-left:${-100 * x / width}%;--photo-top:${-100 * y / height}%;--photo-width:${100 / width}%;--photo-height:${100 / height}%`;
+}
+
+// Вход — файл или уже сохранённое фото; max — длинная сторона в пикселях.
+export async function compressPhoto(source, { max = 1280, quality = 0.8, limit = 850000 } = {}) {
+  const fromFile = typeof source !== 'string';
+  const url = fromFile ? URL.createObjectURL(source) : source;
   try {
     const img = await loadImage(url);
     let scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
@@ -52,6 +80,6 @@ export async function compressPhoto(file, { max = 1280, quality = 0.8, limit = 8
     }
     throw new Error('Фото слишком большое');
   } finally {
-    URL.revokeObjectURL(url);
+    if (fromFile) URL.revokeObjectURL(url);
   }
 }

@@ -8,7 +8,7 @@ import {
   rhythmHtml, weekStatsHtml, daySummaryLine, trainsLine, MONTHS_SHORT, toiletRhythm, toiletHint, fmtDuration,
 } from './diary.js';
 import { HEALTH_KINDS, NEXT_OPTIONS, nextDate, suggestNext, dueText, ageText, upcoming, doneRecords, googleCalendarUrl, icsText, healthRowHtml, daysBetween, ageShort, ageMonths, hasTime, TIME_RE } from './passport.js';
-import { pickFiles, pickPhoto, compressPhoto } from './photo.js';
+import { pickFiles, pickPhoto, compressPhoto, loadImage, readProfilePhoto, writeProfilePhoto, photoCropStyle } from './photo.js';
 import { fmtNum, parseNum, series, deltaText, lineChartSvg } from './growth.js';
 import { buildIndex, resultsHtml, entryItems } from './search.js';
 import * as ASK from './ask.js';
@@ -108,6 +108,7 @@ const S = {
   searchFrom: '',     // откуда открыли поиск — туда ведёт «Отмена»
   pet: null,          // паспорт: { name, breed, birth, sex, chip, mdr1, weight }
   photo: '',          // фото Батончика (data:image/jpeg…)
+  photoCrop: null,    // кадр для паспорта и главной, в долях от полного снимка
   health: [],         // паспорт: прививки, обработки, таблетки, врач — { id, title, kind, date, time (у врача, «ЧЧ:ММ» или пусто), done, note }
   passportScans: { list: null, loading: false, error: false, busy: false },
   growth: [],         // рост и вес: { id, date, weight (кг), height (см) }
@@ -196,7 +197,12 @@ const store = createStore({
   },
   onCards(docs) { S.cardDocs = docs || {}; rebuildCatalogs(); render(); },
   onPet(pet) { S.pet = pet; render(); },
-  onPhoto(data) { S.photo = data || ''; render(); },
+  onPhoto(value) {
+    const { data, crop } = readProfilePhoto(value);
+    S.photo = data;
+    S.photoCrop = crop;
+    render();
+  },
   onHealth(list) { S.health = list || []; render(); },
   onGrowth(list) { S.growth = list || []; render(); },
   onReads(r) { S.reads = r || { items: {}, quiz: {} }; render(); },
@@ -895,6 +901,10 @@ function greeting() {
 
 const PAW_SVG = `<svg class="ms" viewBox="0 -960 960 960" aria-hidden="true"><path d="${PAW_PATH}"/></svg>`;
 
+function profilePhotoHtml() {
+  return `<img src="${escapeHtml(S.photo)}" alt="${escapeHtml(DOG())}" style="${photoCropStyle(S.photoCrop)}">`;
+}
+
 // Фото Батончика и прогресс дня
 function heroHtml() {
   const p = dayProgress();
@@ -903,9 +913,11 @@ function heroHtml() {
   const headline = !p.items.length ? 'Новый день'
     : p.finished === p.items.length ? 'Все тренировки сделаны!' : `Тренировки: ${p.finished} из ${p.items.length}`;
   return `<section class="hero${S.photo ? '' : ' no-photo'}">
-    ${S.photo ? `<img class="hero-img" src="${escapeHtml(S.photo)}" alt="${escapeHtml(DOG())}">` : `<div class="hero-empty">${PAW_SVG}</div>`}
-    <span class="hero-pill"><i></i>${escapeHtml(DOG())}${age ? ` · ${age}` : ''}</span>
-    ${!S.photo && canWrite() ? '<button class="hero-photo-btn" data-action="photo-pick">Добавить фото</button>' : ''}
+    <div class="hero-head">
+      <span class="hero-pill"><i></i>${escapeHtml(DOG())}${age ? ` · ${age}` : ''}</span>
+      ${canWrite() ? `<button type="button" class="hero-photo-btn" data-action="photo-pick">${S.photo ? 'Изменить фото' : 'Добавить фото'}</button>` : ''}
+    </div>
+    ${S.photo ? `<div class="photo-frame hero-media">${profilePhotoHtml()}</div>` : ''}
     <div class="hero-copy">
       <h2>${headline}</h2>
       <p>${p.total ? `Повторы: ${p.done} из ${p.total}` : 'Выберите тренировки на неделю — и здесь появится прогресс.'}</p>
@@ -1107,7 +1119,7 @@ function askLogHtml() {
   }
   const msgs = a.chat.map((m, i) => {
     if (m.r === 'me') {
-      return `<div class="ask-msg me${m.img ? ' has-img' : ''}">${m.img && ASK.isThumb(m.img) ? `<img class="ask-img" src="${m.img}" alt="Фото к вопросу">` : ''}${m.t ? `<p>${escapeHtml(m.t)}</p>` : ''}</div>`;
+      return `<div class="ask-msg me${m.img ? ' has-img' : ''}">${m.img && ASK.isThumb(m.img) ? `<div class="photo-frame ask-img"><img src="${m.img}" alt="Фото к вопросу"></div>` : ''}${m.t ? `<p>${escapeHtml(m.t)}</p>` : ''}</div>`;
     }
     if (m.r === 'err') {
       const last = i === a.chat.length - 1;
@@ -1148,7 +1160,7 @@ function askAttachHtml() {
   const a = askState();
   if (a.photoBusy) return '<span class="muted small">Готовим фото…</span>';
   if (!a.photo) return '';
-  return `<img src="${a.photo.thumb}" alt="Фото к вопросу"><span class="muted small">Фото уйдёт вместе с вопросом</span>
+  return `<span class="photo-frame ask-att-photo"><img src="${a.photo.thumb}" alt="Фото к вопросу"></span><span class="muted small">Фото уйдёт вместе с вопросом</span>
     <button type="button" class="ask-att-x" data-action="ask-photo-remove" aria-label="Убрать фото">✕</button>`;
 }
 function updateAskAttach() {
@@ -3024,14 +3036,14 @@ async function loadStoryPhotosNow(day) {
   } catch { return null; }
 }
 
-// Фото в заметке: одно — во всю ширину, несколько — лента, которую листают пальцем. Нажатие — на весь экран
+// Фото в заметке: несколько снимков можно листать, нажатие открывает просмотр.
 function photosHtml(day) {
   const s = S.stories[day];
   const count = (s && s.photoCount) || 0;
   if (!count) return '';
   const list = storyPhotosOf(day);
-  if (!list.length) return '<div class="story-photo ph"></div>';
-  const item = (p, i) => `<button type="button" class="photo-open" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}">
+  if (!list.length) return '<div class="photo-frame story-photo"></div>';
+  const item = (p, i) => `<button type="button" class="photo-frame photo-open" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}">
     <img src="${escapeHtml(p)}" alt="">${list.length > 1 ? `<span class="photo-n">${i + 1}/${list.length}</span>` : ''}</button>`;
   return list.length === 1 ? `<div class="photo-one">${item(list[0], 0)}</div>` : `<div class="photo-strip">${list.map(item).join('')}</div>`;
 }
@@ -3143,7 +3155,7 @@ function selectedDayHtml(day) {
   const mn = monthOnDay(day);
   const thumb = mn ? monthThumb(mn) : '';
   const monthHtml = mn ? `<div class="day-month">
-      <button type="button" class="day-month-img" data-action="month-day-view" data-n="${mn}" aria-label="Открыть фото месяца">${thumb ? `<img src="${thumb}" alt="">` : ''}</button>
+      <button type="button" class="photo-frame day-month-img" data-action="month-day-view" data-n="${mn}" aria-label="Открыть фото месяца">${thumb ? `<img src="${thumb}" alt="">` : ''}</button>
       <div><p class="eyebrow">Фото месяца</p><strong>${escapeHtml(DOG())}: ${monthsText(mn)}</strong><a class="text-link" href="#/pass/months">Все месяцы ›</a></div></div>` : '';
   const storyHtml = hasStory(story) ? `<div class="day-story${isSpecial(story) ? ' special' : ''}">
       ${isSpecial(story) ? '<p class="eyebrow">День, который хочется помнить</p>' : ''}
@@ -3215,7 +3227,7 @@ function featureHtml() {
 }
 
 // Страница записи (#/d/ГГГГ-ММ-ДД): открывается из большой карточки по дате или заголовку.
-// Дата, заголовок, текст абзацами и фото друг под другом во всю ширину; внизу — соседние записи
+// Дата, заголовок, текст абзацами и фото друг под другом; внизу — соседние записи
 const storyParagraphs = (text) => String(text || '').trim().split(/\n\s*\n/)
   .map((p) => `<p>${inline(p.trim()).replace(/\n/g, '<br>')}</p>`).join('');
 const storyLabel = (s) => s.title || String(s.text || '').trim().split('\n')[0].slice(0, 70) || 'Фото дня';
@@ -3238,8 +3250,8 @@ function renderStoryPage(day) {
   const count = s.photoCount || 0;
   const list = count ? storyPhotosOf(day) : [];
   const photos = list.length
-    ? list.map((p, i) => `<button type="button" class="page-photo" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}"><img src="${escapeHtml(p)}" alt=""></button>`).join('')
-    : Array.from({ length: count }, () => '<div class="page-photo ph"></div>').join('');
+    ? list.map((p, i) => `<button type="button" class="photo-frame page-photo" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}"><img src="${escapeHtml(p)}" alt=""></button>`).join('')
+    : Array.from({ length: count }, () => '<div class="photo-frame page-photo"></div>').join('');
   const { prev, next } = storyNeighbors(day);
   const nav = (d, label) => (d ? `<a class="next-link" href="#/d/${d}"><span class="muted small">${label} · ${escapeHtml(dayTitle(d, { day: 'numeric', month: 'long' }))}</span>
     <strong>${escapeHtml(storyLabel(S.stories[d]))}</strong></a>` : '');
@@ -3324,9 +3336,9 @@ function storyPhotoFieldHtml() {
   const { photos, locked, busy } = storyForm;
   const n = photos.length;
   if (locked) return '<p class="muted small">Фото к этой заметке сейчас не загрузились — их можно будет изменить, когда появится интернет. Текст можно править.</p>';
-  const thumbs = photos.map((p, i) => `<div class="thumb"><img src="${escapeHtml(p)}" alt="">
+  const thumbs = photos.map((p, i) => `<div class="photo-frame thumb"><img src="${escapeHtml(p)}" alt="">
     <button type="button" class="thumb-x" data-action="story-photo-remove" data-i="${i}" aria-label="Убрать фото ${i + 1}">×</button></div>`).join('')
-    + Array.from({ length: busy }, () => '<div class="thumb busy"><span>Готовим…</span></div>').join('');
+    + Array.from({ length: busy }, () => '<div class="photo-frame thumb busy"><span>Готовим…</span></div>').join('');
   return `${n || busy ? `<div class="thumbs">${thumbs}</div>` : ''}
     <div class="edit-actions">${n + busy < MAX_STORY_PHOTOS ? `<button type="button" class="btn small" data-action="story-photo">${n ? 'Добавить ещё фото' : 'Добавить фото'}</button>` : ''}
     <span class="muted small">${n ? `${n} из ${MAX_STORY_PHOTOS}` : `можно до ${MAX_STORY_PHOTOS} фото`}</span></div>`;
@@ -3382,8 +3394,8 @@ function renderPassport() {
     <section class="id-card">
       <div class="id-top"><span>Паспорт собаки</span>${canWrite() ? '<button class="id-edit" data-action="pet-edit">Изменить</button>' : ''}</div>
       <div class="id-body">
-        <button class="id-photo" data-action="photo-pick"${canWrite() ? '' : ' disabled'} aria-label="${S.photo ? 'Сменить фото' : 'Добавить фото'}">
-          ${S.photo ? `<img src="${escapeHtml(S.photo)}" alt="${escapeHtml(DOG())}">` : `${PAW_SVG}<span>Добавить фото</span>`}</button>
+        <button type="button" class="photo-frame id-photo" data-action="photo-pick"${canWrite() ? '' : ' disabled'} aria-label="${S.photo ? 'Изменить фото' : 'Добавить фото'}">
+          ${S.photo ? profilePhotoHtml() : `${PAW_SVG}<span>Добавить фото</span>`}</button>
         <p class="id-label">Кличка</p>
         <h2>${escapeHtml(DOG())}</h2>
         <dl class="id-grid">${field('Порода', pet.breed, true)}${field('Дата рождения', birth)}${field('Пол', pet.sex)}${field('Чип', pet.chip)}${field('MDR1', pet.mdr1, false, '<a class="id-link" href="#/t/opasnye-lekarstva-pri-mdr1">опасные лекарства ›</a>')}</dl>
@@ -3935,34 +3947,18 @@ function monthBirthday(birth, n) {
   return `${yy}-${String(mm + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
 }
 
-// Уменьшенное фото месяца (квадрат 240 точек) — для календаря дневника; грузится один раз по запросу
+// Уменьшенное фото месяца для календаря; грузится один раз по запросу
 function monthThumb(n) {
   const mp = S.monthPhotos;
   if (mp.thumbs[n] || mp.thumbLoading[n] || !S.monthDates || !S.monthDates[n]) return mp.thumbs[n] || '';
   mp.thumbLoading[n] = true;
   const full = mp.all && mp.all[n] && mp.all[n].data;
   (full ? Promise.resolve({ data: full }) : store.loadMonthPhoto(n))
-    .then((p) => (p && p.data ? squareThumb(p.data, 240) : ''))
+    .then((p) => (p && p.data ? compressPhoto(p.data, { max: 240 }) : ''))
     .then((t) => { if (t) { mp.thumbs[n] = t; render(); } })
     .catch(() => {})
     .finally(() => { mp.thumbLoading[n] = false; });
   return '';
-}
-
-function squareThumb(src, size) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const k = Math.min(img.width, img.height);
-      c.getContext('2d').drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, size, size);
-      resolve(c.toDataURL('image/jpeg', 0.8));
-    };
-    img.onerror = reject;
-    img.src = src;
-  });
 }
 
 // День → номер месяца, если в этот день снято фото месяца
@@ -3997,8 +3993,8 @@ function renderMonths() {
   for (let n = 1; n <= max; n++) {
     const p = mp.all[n];
     const label = `<span class="month-label">${monthsText(n)}${p && p.date ? `<small>${escapeHtml(dayTitle(p.date, { day: 'numeric', month: 'short' }))}</small>` : ''}</span>`;
-    tiles.push(p ? `<button class="month-tile" data-action="month-open" data-n="${n}"><img src="${escapeHtml(p.data)}" alt="${escapeHtml(monthsText(n))}">${label}</button>`
-      : `<button class="month-tile empty" data-action="month-add" data-n="${n}"><span class="month-plus" aria-hidden="true">+</span>${label}</button>`);
+    tiles.push(p ? `<button type="button" class="month-tile" data-action="month-open" data-n="${n}"><span class="photo-frame"><img src="${escapeHtml(p.data)}" alt=""></span>${label}</button>`
+      : `<button type="button" class="month-tile empty" data-action="month-add" data-n="${n}"><span class="photo-frame month-plus" aria-hidden="true">+</span>${label}</button>`);
   }
   return `${back}${head}${tiles.length ? `<div class="month-grid">${tiles.join('')}</div>` : '<p class="muted">Первый месяц ещё не исполнился.</p>'}`;
 }
@@ -4027,7 +4023,7 @@ function monthSheet(n) {
   const p = S.monthPhotos.all && S.monthPhotos.all[n];
   if (!p) return;
   openSheet(`<div class="form"><h2>${monthsText(n)}</h2>
-    <button type="button" class="month-big" data-action="month-view" data-n="${n}"><img src="${escapeHtml(p.data)}" alt=""></button>
+    <button type="button" class="photo-frame month-big" data-action="month-view" data-n="${n}" aria-label="Открыть фото"><img src="${escapeHtml(p.data)}" alt=""></button>
     ${p.date ? `<p class="muted">Снято ${escapeHtml(dayTitle(p.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</p>` : ''}
     <button type="button" class="btn wide" data-action="month-replace" data-n="${n}">Заменить фото</button>
     <button type="button" class="btn wide danger" data-action="month-remove" data-n="${n}">Убрать фото</button>
@@ -4215,6 +4211,108 @@ async function choosePhotos(max = 1, onPicked = () => {}) {
   return out;
 }
 async function choosePhoto() { return (await choosePhotos(1))[0] || null; }
+
+async function pickProfilePhoto(editor) {
+  const hash = location.hash;
+  const data = await choosePhoto();
+  if (!data || location.hash !== hash || (editor && (sheet.hidden || !editor.isConnected))) return;
+  await profilePhotoSheet(data, null, editor);
+}
+
+async function profilePhotoSheet(data, savedCrop = null, previousEditor = null) {
+  const hash = location.hash;
+  let photo;
+  try { photo = await loadImage(data); }
+  catch { toast('Не удалось открыть фото.'); return; }
+  if (!canWrite() || location.hash !== hash || (previousEditor && (sheet.hidden || !previousEditor.isConnected))) return;
+
+  const ratio = 16 / 9;
+  const baseWidth = Math.min(1, photo.naturalHeight * ratio / photo.naturalWidth);
+  const baseHeight = Math.min(1, photo.naturalWidth / ratio / photo.naturalHeight);
+  let x = savedCrop ? savedCrop.x + savedCrop.width / 2 : 0.5;
+  let y = savedCrop ? savedCrop.y + savedCrop.height / 2 : 0.5;
+  let whole = !savedCrop && data === S.photo;
+  let crop;
+  let drag;
+
+  openSheet(`<div class="form profile-photo-editor">
+    <h2>Кадр для паспорта и главной</h2>
+    <div class="photo-frame photo-crop-stage" tabindex="0" aria-label="Переместить снимок стрелками">
+      <img src="${escapeHtml(data)}" alt="Предпросмотр фото" draggable="false">
+    </div>
+    <p class="muted small">Передвиньте фото и настройте масштаб, чтобы Батончик был в рамке.</p>
+    <label>Масштаб<input class="photo-crop-zoom" type="range" min="1" max="6" step="0.05"></label>
+    <div class="form-actions">
+      <button type="button" class="btn" data-photo-whole>Показать целиком</button>
+      <button type="button" class="btn" data-photo-choose>Выбрать другое</button>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn" data-action="sheet-close">Отмена</button>
+      <button type="button" class="btn primary" data-photo-save>Сохранить</button>
+    </div>
+  </div>`, null);
+
+  const editor = sheet.querySelector('.profile-photo-editor');
+  const stage = editor.querySelector('.photo-crop-stage');
+  const preview = stage.querySelector('img');
+  const zoom = editor.querySelector('.photo-crop-zoom');
+  const wholeBtn = editor.querySelector('[data-photo-whole]');
+  const choose = editor.querySelector('[data-photo-choose]');
+  const save = editor.querySelector('[data-photo-save]');
+  zoom.value = savedCrop ? String(baseWidth / savedCrop.width) : '1';
+
+  const updateCrop = () => {
+    const width = baseWidth / Number(zoom.value);
+    const height = baseHeight / Number(zoom.value);
+    x = Math.max(width / 2, Math.min(1 - width / 2, x));
+    y = Math.max(height / 2, Math.min(1 - height / 2, y));
+    crop = whole ? null : { x: x - width / 2, y: y - height / 2, width, height };
+    preview.style.cssText = photoCropStyle(crop);
+    wholeBtn.textContent = whole ? 'Кадрировать' : 'Показать целиком';
+  };
+  const moveCrop = (dx, dy) => {
+    if (!crop) return;
+    x -= dx * crop.width / stage.clientWidth;
+    y -= dy * crop.height / stage.clientHeight;
+    updateCrop();
+  };
+  zoom.addEventListener('input', () => { whole = false; updateCrop(); });
+  wholeBtn.addEventListener('click', () => { whole = !whole; updateCrop(); });
+  stage.addEventListener('pointerdown', (event) => {
+    if (!crop || !event.isPrimary || event.button !== 0) return;
+    stage.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    moveCrop(event.clientX - drag.x, event.clientY - drag.y);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  stage.addEventListener('lostpointercapture', () => { drag = null; });
+  stage.addEventListener('keydown', (event) => {
+    const arrows = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
+    if (!crop || !arrows[event.key]) return;
+    event.preventDefault();
+    moveCrop(...arrows[event.key]);
+  });
+  choose.addEventListener('click', () => pickProfilePhoto(editor));
+  save.addEventListener('click', async () => {
+    if (!canWrite()) return;
+    save.disabled = true;
+    choose.disabled = true;
+    try {
+      await store.savePhoto(writeProfilePhoto(data, crop));
+      if (!sheet.hidden && editor.isConnected) closeSheet();
+      toast('Фото сохранено.');
+    } catch {
+      save.disabled = false;
+      choose.disabled = false;
+      toast('Не удалось сохранить фото. Попробуйте ещё раз.');
+    }
+  });
+  updateCrop();
+}
 
 // ---------- Резервная копия ----------
 
@@ -5044,15 +5142,15 @@ const actions = {
   // Ссылка из окна: окно закрываем без шага назад — его запись в истории станет страницей, куда ведёт ссылка
   'sheet-close-link': (el) => { closeSheet(true); goTo(el.getAttribute('href')); },
   'new-tip': () => { location.hash = '#/edit/t/new'; },
-  'photo-pick': async () => {
+  'photo-pick': () => {
     if (!canWrite()) return;
-    const data = await choosePhoto();
-    if (data) { store.savePhoto(data); toast('Фото сохранено.'); }
+    if (S.photo) return profilePhotoSheet(S.photo, S.photoCrop);
+    return pickProfilePhoto();
   },
-  'photo-remove': () => {
-    if (!confirm('Убрать фото?')) return;
-    closeSheet();
-    store.savePhoto('');
+  'photo-remove': async () => {
+    if (!canWrite() || !confirm('Убрать фото?')) return;
+    try { await store.savePhoto(''); closeSheet(); }
+    catch { toast('Не удалось убрать фото. Попробуйте ещё раз.'); }
   },
   'pet-edit': () => petSheet(),
   'growth-add': () => growthSheet(null),

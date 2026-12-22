@@ -181,7 +181,10 @@ function localStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onPet 
     },
     // Паспорт и дневник
     savePet(profile) { write('bt.pet', profile); onPet(profile); },
-    savePhoto(data) { write('bt.photo', data || ''); onPhoto(data || ''); },
+    savePhoto(data) {
+      localStorage.setItem('bt.photo', JSON.stringify(data || ''));
+      onPhoto(data || '');
+    },
     saveVet(v) { write('bt.vet', v); onVet(v); },
     // Поля «___» в карточках Библиотеки («Норма Батончика»): { ключ: { v: значение, d: дата } }
     saveFields(values) { write('bt.fields', values); onFields(values); },
@@ -674,11 +677,12 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
       const { doc, setDoc, serverTimestamp } = fb.fs;
       setDoc(doc(db, 'pet', 'profile'), { ...plainPet(profile), updatedAt: serverTimestamp(), updatedBy: state.user.name }).catch(fail);
     },
-    savePhoto(data) {
-      if (!ready()) return;
+    async savePhoto(data) {
+      if (!ready()) throw new Error('Фото можно сохранить после входа');
       const { doc, setDoc, deleteDoc, serverTimestamp } = fb.fs;
       const ref = doc(db, 'pet', 'photo');
-      (data ? setDoc(ref, { data, updatedAt: serverTimestamp(), updatedBy: state.user.name }) : deleteDoc(ref)).catch(fail);
+      if (data) await setDoc(ref, { data, updatedAt: serverTimestamp(), updatedBy: state.user.name });
+      else await deleteDoc(ref);
     },
     // Запись о здоровье: {title, kind, date, time (необязательно, «ЧЧ:ММ»), done, note}; возвращает id
     saveHealth(id, rec) {

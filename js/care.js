@@ -241,74 +241,75 @@ export function lostPosterHtml(lines, photo) {
 // Картинка-объявление (JPEG): фото сверху, крупно кличка и телефоны — чтобы читалось и в чате, и на столбе
 export async function lostPosterImage(lines, photo) {
   const W = 1200;
-  const H = 1700;
   const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
   const g = c.getContext('2d');
   const font = (w, px) => `${w} ${px}px "Manrope", "Helvetica Neue", Arial, sans-serif`;
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, W, H);
-  // Красная полоса с заголовком
-  g.fillStyle = '#c62f24';
-  g.fillRect(0, 0, W, 170);
-  g.fillStyle = '#ffffff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = font(800, 84);
-  g.fillText(lines.title.toUpperCase(), W / 2, 88);
-  let y = 200;
-  // Фото: обрезаем до прямоугольника 1120×780
-  const PW = 1120;
-  const PH = 780;
-  if (photo) {
-    try {
-      const img = await new Promise((resolve, reject) => {
-        const i = new Image();
-        i.onload = () => resolve(i);
-        i.onerror = reject;
-        i.src = photo;
-      });
-      const s = Math.max(PW / img.width, PH / img.height);
-      const sw = PW / s;
-      const sh = PH / s;
-      g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, (W - PW) / 2, y, PW, PH);
-    } catch { /* без фото */ }
-  } else {
-    g.fillStyle = '#eeeeee';
-    g.fillRect((W - PW) / 2, y, PW, PH);
-  }
-  y += PH + 70;
-  g.fillStyle = '#111111';
-  g.textAlign = 'left';
-  g.textBaseline = 'alphabetic';
+  const picture = photo ? await new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = photo;
+  }) : null;
+  // Сохраняем весь кадр. Для очень высоких снимков ограничиваем размер холста.
+  const scale = picture ? Math.min(W / picture.naturalWidth, 2500 / picture.naturalHeight) : 1;
+  const photoWidth = picture ? picture.naturalWidth * scale : W;
+  const photoHeight = picture ? picture.naturalHeight * scale : W * 9 / 16;
+  const photoTop = 170;
+
   const X = 50;
+  const textLines = [];
   const wrap = (text, f, lh, color = '#111111', maxLines = 3) => {
     g.font = f;
-    g.fillStyle = color;
+    const addLine = (text) => textLines.push({ text, font: f, height: lh, color });
     const words = String(text).split(/\s+/);
     let line = '';
     let n = 0;
     for (const w of words) {
       const t = line ? `${line} ${w}` : w;
       if (g.measureText(t).width > W - 2 * X && line) {
-        if (++n >= maxLines) { g.fillText(`${line}…`, X, y); y += lh; return; }
-        g.fillText(line, X, y);
-        y += lh;
+        if (++n >= maxLines) { addLine(`${line}…`); return; }
+        addLine(line);
         line = w;
       } else line = t;
     }
-    if (line) { g.fillText(line, X, y); y += lh; }
+    if (line) addLine(line);
   };
   wrap(`${lines.name} — откликается на кличку`, font(800, 64), 76, '#111111', 2);
   if (lines.about) wrap(lines.about, font(600, 40), 52, '#333333', 2);
   if (lines.signs) wrap(`Приметы: ${lines.signs}`, font(500, 36), 48, '#333333', 3);
   if (lines.chip) wrap(`Чип: ${lines.chip}`, font(500, 34), 46, '#555555', 1);
   if (lines.note) wrap(lines.note, font(600, 36), 48, '#c62f24', 2);
-  // Телефоны — внизу, крупно
   const phones = lines.phones.length ? lines.phones : [{ phone: '', name: '' }];
-  const box = 70 + phones.length * 92;
-  const top = Math.max(y + 10, H - box - 40);
+  let y = photoTop + photoHeight + 70;
+  const top = y + textLines.reduce((height, line) => height + line.height, 0) + 10;
+  const H = Math.ceil(top + 154 + phones.length * 92);
+  c.width = W;
+  c.height = H;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#c62f24';
+  g.fillRect(0, 0, W, photoTop);
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = font(800, 84);
+  g.fillText(lines.title.toUpperCase(), W / 2, 88);
+  if (picture) {
+    g.drawImage(picture, (W - photoWidth) / 2, photoTop, photoWidth, photoHeight);
+  } else {
+    g.fillStyle = '#eeeeee';
+    g.fillRect(0, photoTop, W, photoHeight);
+  }
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  for (const line of textLines) {
+    g.font = line.font;
+    g.fillStyle = line.color;
+    g.fillText(line.text, X, y, W - 2 * X);
+    y += line.height;
+  }
+
+  // Телефоны — внизу, крупно
   g.fillStyle = '#fff4d6';
   g.fillRect(0, top, W, H - top);
   let py = top + 70;
