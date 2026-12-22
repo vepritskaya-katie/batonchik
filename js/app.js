@@ -1677,15 +1677,33 @@ function questionHtml(q, { pos, total, picked, salt, eyebrow, points }) {
     ${q.why ? `<p class="quiz-why">${inline(q.why)}</p>` : ''}
     ${q.more ? `<a class="game-more" href="${escapeHtml(q.more.href)}">Подробнее: ${escapeHtml(q.more.title)} ›</a>` : ''}
     <button class="btn primary wide" data-action="game-next">${pos + 1 < total ? 'Дальше' : 'Итог'}</button>`;
-  return `<section class="card quiz game-q">
+  return `<section class="card quiz game-q" data-question="${escapeHtml(`${salt}:${pos}:${total}:${q.id}`)}">
     <div class="quiz-top"><span class="eyebrow">${escapeHtml(eyebrow)} · ${pos + 1} из ${total}</span></div>
     <div class="quiz-track"><span style="width:${Math.round(((pos + (done ? 1 : 0)) / total) * 100)}%"></span></div>
     <p class="game-format"><span aria-hidden="true">${f.icon}</span> ${escapeHtml(f.title)}</p>
     <p class="quiz-q">${inline(q.text)}</p>
     ${questionImageHtml(q)}
-    <div class="quiz-opts${f.defaults && q.options.length === 2 ? ' two' : ''}">${opts}</div>
-    ${after}
+    <div class="game-answer">
+      <div class="quiz-opts${f.defaults && q.options.length === 2 ? ' two' : ''}">${opts}</div>
+      ${after}
+    </div>
   </section>`;
+}
+
+// При ответе и подтверждении записи оставляем картинку вопроса в DOM.
+function updateGameQuestion(html) {
+  const current = view.querySelector('.game-q');
+  if (!current) return false;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const next = template.content.querySelector('.game-q');
+  if (next?.dataset.question !== current.dataset.question) return false;
+
+  current.querySelector('.quiz-track span').style.width = next.querySelector('.quiz-track span').style.width;
+  const answer = current.querySelector('.game-answer');
+  const nextAnswer = next.querySelector('.game-answer');
+  if (answer.innerHTML !== nextAnswer.innerHTML) answer.replaceWith(nextAnswer);
+  return true;
 }
 
 function gameRoundHtml() {
@@ -1798,8 +1816,8 @@ function gamePick(k) {
   if (q && ok) patch.known = { [q.id]: 1 };
   // Ошибка вернётся завтра; если за неё уже давали очки за исправление, второй раз не дадут
   if (q && !ok) patch.rep = { [q.id]: { ...newMistake(today), paid: !!(me.rep[q.id] && me.rep[q.id].paid) } };
-  store.saveGame(patch);
   if (q) Object.assign(S.gameUi, { reveal: i, revealDay: today, revealPick: k });
+  store.saveGame(patch);
   render();
 }
 
@@ -4480,7 +4498,7 @@ function render(force) {
   else if (r.page === 'alone') html = r.id === 'go' ? renderAloneSession() : renderAlone();
   else if (TABS[r.tab]) html = r.id ? renderCard(r.tab, r.id) : (r.tab === 't' ? renderTipsPage() : renderTrainingsPage());
   else html = renderHome();
-  view.innerHTML = html;
+  if (r.page !== 'game' || !updateGameQuestion(html)) view.innerHTML = html;
   // Открыли поиск лупой — курсор из временного поля переходит в настоящее, клавиатура остаётся
   if (S.searchFocus) {
     const input = r.page === 'search' && view.querySelector('.search-input');
