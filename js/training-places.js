@@ -74,6 +74,7 @@ const BY_CARD = {
   'parallelnye-progulki': OUTDOORS,
   'upravlyaemye-pauzy-v-igre': [YARD, PARK],
   'neytralnost-k-drugim-sobakam': [YARD, WALK, STREET],
+  'spokoynye-vstrechi-s-sobakami': [YARD, WALK, PARK],
   'samostoyatelnoe-prekraschenie-kontakta': [YARD, PARK],
   // Спокойствие и саморегуляция
   'spokoystvie-na-lezhanke': [HOME, GUEST],
