@@ -770,7 +770,16 @@ body[data-tab="today"] .hero.no-photo .hero-copy { background: linear-gradient(1
 }
 .hero.no-photo { min-height: 280px; }
 .hero-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
-.hero-media { width: calc(100% - 32px); max-width: 440px; background: rgba(255, 255, 255, .08); }
+.hero-media {
+  width: calc(100% - 32px); max-width: 440px;
+  background: color-mix(in srgb, var(--hero) 92%, #fff);
+}
+.hero-media::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 56%, color-mix(in srgb, var(--hero) 30%, transparent) 82%, var(--hero) 100%),
+    radial-gradient(ellipse at 50% 43%, transparent 42%, rgba(25, 16, 11, .13) 76%, rgba(25, 16, 11, .36) 100%);
+}
 .hero-copy { padding: 16px 20px 20px; }
 .hero.no-photo .hero-copy { margin-top: auto; padding-top: 40px; }
 .hero-pill {
