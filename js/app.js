@@ -2804,8 +2804,9 @@ const TRAINING_ILLUSTRATIONS = {
   mozhno: { alt: 'Батончик ждёт у миски, получает разрешение и начинает есть.' },
   nelzya: { alt: 'Батончик отвлекается от пледа на диване и переключается на игрушку.' },
   'spokoynye-vstrechi-s-sobakami': {
-    width: 832,
-    height: 576,
+    extension: 'webp',
+    width: 1536,
+    height: 1024,
     alt: 'Сначала взгляд на собаку, маркер «Да!» и лакомство из руки. На втором этапе Батончик сначала сам отворачивается, затем получает маркер и лакомство.',
   },
 };
@@ -2847,7 +2848,7 @@ function renderCard(tab, id) {
   const p = cardProgress(tab, card);
   const picture = tab === 'k' && Object.hasOwn(TRAINING_ILLUSTRATIONS, card.id) ? TRAINING_ILLUSTRATIONS[card.id] : null;
   const illustration = picture
-    ? `<img class="training-illustration" src="content/illustrations/${card.id}.png" width="${picture.width || 1200}" height="${picture.height || 245}" alt="${escapeHtml(picture.alt)}">` : '';
+    ? `<img class="training-illustration" src="content/illustrations/${card.id}.${picture.extension || 'png'}" width="${picture.width || 1200}" height="${picture.height || 245}" alt="${escapeHtml(picture.alt)}">` : '';
   const prog = p.mastered ? '<p class="card-prog ok big">✓ Освоено</p>'
     : (p.total ? `<p class="muted">Освоено шагов: ${p.done} из ${p.total}</p>` : '');
   return `${back}

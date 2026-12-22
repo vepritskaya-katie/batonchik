@@ -9,7 +9,7 @@ const APP_FILES = [
   'fonts/manrope-cyrillic.woff2', 'fonts/manrope-latin.woff2', 'fonts/lora-cyrillic.woff2', 'fonts/lora-latin.woff2',
   'content/komandy.md', 'content/igry.md', 'content/sovety.md', 'content/rasporyadok.md', 'content/kanaly.md', 'content/biblioteka.md', 'content/igra.md',
   'js/training-places.js', 'content/illustrations/prohodim.png', 'content/illustrations/stoy.png', 'content/illustrations/mozhno.png', 'content/illustrations/nelzya.png',
-  'content/illustrations/spokoynye-vstrechi-s-sobakami.png',
+  'content/illustrations/spokoynye-vstrechi-s-sobakami.webp',
   'content/priuchenie-k-kletke-14-dney.pdf',
   'content/quiz/barks.webp', 'content/quiz/fixed-gaze.webp', 'content/quiz/jumps-up.webp', 'content/quiz/licks-face.webp',
   'content/quiz/play-bow.webp', 'content/quiz/restless-indoors.webp', 'content/quiz/tugs-clothes.webp', 'content/quiz/yawns.webp',
