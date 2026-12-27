@@ -70,12 +70,17 @@ const BY_CARD = {
   'odezhda-dozhdevik-i-kombinezon': [HOME, YARD, WALK],
   'botinki-i-noski': [HOME, YARD, WALK],
   // Общение с другими собаками
+  'podbor-sposobov-uspokoitsya': [HOME, YARD, WALK],
   'test-na-soglasie': [YARD, PARK],
-  'parallelnye-progulki': OUTDOORS,
+  'parallelnye-progulki': [YARD, WALK, PARK],
+  'vezhlivoe-znakomstvo-i-vyhod-iz-kontakta': [YARD, WALK, PARK],
   'upravlyaemye-pauzy-v-igre': [YARD, PARK],
   'neytralnost-k-drugim-sobakam': [YARD, WALK, STREET],
   'spokoynye-vstrechi-s-sobakami': [YARD, WALK, PARK],
+  'pattern-igra-1-2-3': [HOME, YARD, WALK],
+  'vosstanovlenie-posle-vozbuzhdeniya': [YARD, WALK, PARK],
   'samostoyatelnoe-prekraschenie-kontakta': [YARD, PARK],
+  'stop-igra': [HOME, YARD],
   // Спокойствие и саморегуляция
   'spokoystvie-na-lezhanke': [HOME, GUEST],
   'spokoynaya-reakciya-na-obyatiya': [HOME, GUEST],
