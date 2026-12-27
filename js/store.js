@@ -151,7 +151,7 @@ function localStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onPet 
       onCards(all);
     },
     // Для поиска: все записи журнала с текстом (заметки и комментарии)
-    async loadNotes() { return allEvents().filter((e) => e.text && e.type !== 'train'); },
+    async loadNotes(card = '') { return allEvents().filter((e) => e.text && e.type !== 'train' && (!card || e.card === card)); },
     async loadHistory(from, to) {
       const days = {};
       try {
@@ -581,7 +581,7 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
     },
 
     // Журнал: {type, sub, text, card, grams, at: Date, day}; возвращает id записи (для «Отменить»).
-    // card — карточка тренировки или игры («k/ko-mne»), только у повторов тренировок (type 'train');
+    // card — карточка, связанная с повтором тренировки или заметкой наблюдения;
     // grams — сколько граммов корма отсыпали, только у кормления
     addEvent(ev) {
       if (!ready()) return null;
@@ -628,11 +628,12 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
     },
 
     // Для поиска: все записи журнала с текстом — заметки и комментарии к кормлению, туалету и другим записям
-    async loadNotes() {
+    async loadNotes(card = '') {
       if (!ready()) return [];
       const { collection, query, where, getDocs } = fb.fs;
-      const snap = await getDocs(query(collection(db, 'events'), where('text', '!=', '')));
-      return snap.docs.map(toEvent).filter((e) => e.type !== 'train');
+      const match = card ? where('card', '==', card) : where('text', '!=', '');
+      const snap = await getDocs(query(collection(db, 'events'), match));
+      return snap.docs.map(toEvent).filter((e) => e.text && e.type !== 'train');
     },
 
     // История для дневника: записи журнала и отметки расписания за дни from…to (включительно)

@@ -4,7 +4,7 @@ import { parseBlocks, parseCatalog, parseCardMd, parseToday, renderBlocks, inlin
 import { createStore } from './store.js';
 import { cardToForm, emptyForm, formToMd, editorHtml, editorAction, setPath, formatText } from './editor.js';
 import {
-  EVENT_TYPES, ADD_TYPES, SUBS, TRAIN, dayKey, fmtTime, fmtDate, addDays, moscowDate, dayStats, eventRow, todaySummary, nightLine, nightFor, plural, mondayOf, dayTitle,
+  EVENT_TYPES, ADD_TYPES, SUBS, TRAIN, DOG_MEETING_CARD, dayKey, fmtTime, fmtDate, addDays, moscowDate, dayStats, eventRow, todaySummary, nightLine, nightFor, plural, mondayOf, dayTitle,
   rhythmHtml, weekStatsHtml, daySummaryLine, trainsLine, MONTHS_SHORT, toiletRhythm, toiletHint, fmtDuration,
 } from './diary.js';
 import { HEALTH_KINDS, NEXT_OPTIONS, nextDate, suggestNext, dueText, ageText, upcoming, doneRecords, googleCalendarUrl, icsText, healthRowHtml, daysBetween, ageShort, ageMonths, hasTime, TIME_RE } from './passport.js';
@@ -25,6 +25,7 @@ import {
 } from './care.js';
 import * as AL from './alone.js';
 import { trainingPlaces } from './training-places.js';
+import { WEEK_MIN, WEEK_MAX, WEEKDAYS, weekOffset, cleanWeekdays, planWeek } from './week-plan.js';
 
 // Настройки Firebase читаем отдельно: если в файле ошибка, приложение всё равно откроется
 let firebaseConfig = null;
@@ -73,7 +74,6 @@ const OLD_STEPS = {
 };
 const newRef = (ref) => RENAMED[ref] || ref;
 const withNewRefs = (events) => (events || []).map((e) => (RENAMED[e.card] ? { ...e, card: RENAMED[e.card] } : e));
-const WEEK_SIZE = 10; // столько тренировок предлагается выбрать на неделю
 const TABS = {
   k: { title: 'Тренировки', heading: 'Каталог тренировок', files: ['komandy.md'], sorted: true },
   g: { title: 'Игры', files: ['igry.md'], sorted: true },
@@ -250,6 +250,7 @@ function cleanPlan(p) {
         card: newRef(card.includes('/') ? card : 'k/' + card),
         target: Math.min(MAX_REPS, Math.max(1, parseInt(x.target, 10) || 1)),
         note: str(x.note, 300),
+        ...(Array.isArray(x.days) ? { days: cleanWeekdays(x.days), easy: str(x.easy, 300), summary: str(x.summary, 300) } : {}),
         v: parseInt(x.v, 10) || 1,
         // week — понедельник недели, на которую выбрана тренировка; day — добавлена только на этот день
         week: /^\d{4}-\d\d-\d\d$/.test(x.week) ? x.week : '',
@@ -301,9 +302,18 @@ const currentPlan = () => S.plan || S.defaultPlan || { schedule: [], focus: [] }
 function savePlan(mutator) {
   const plan = structuredClone(currentPlan());
   mutator(plan);
+  if (plan.focus.length > 60) {
+    const thisWeek = mondayOf(S.day);
+    const expired = plan.focus.filter((f) => f.day ? f.day < S.day : f.week < thisWeek)
+      .sort((a, b) => (a.week || a.day).localeCompare(b.week || b.day));
+    const drop = new Set(expired.slice(0, plan.focus.length - 60));
+    plan.focus = plan.focus.filter((f) => !drop.has(f));
+    if (plan.focus.length > 60) { toast('В плане слишком много карточек. Уберите одну, чтобы добавить новую.'); return false; }
+  }
   S.plan = plan;
   store.savePlan(plan);
   render();
+  return true;
 }
 
 // ---------- Содержание ----------
@@ -655,6 +665,7 @@ function evMenuSheet() {
 
 // Цель на день: у тренировки — поле «Повторов в день» в карточке (по умолчанию 5), у игры — число в списке
 function targetOf(item) {
+  if (item.days) return item.target;
   const { tab, card } = cardByRef(item.card);
   return tab === 'k' && card ? (card.reps || MIN_REPS) : item.target;
 }
@@ -682,24 +693,50 @@ function currentStep(tab, card) {
   return i >= 0 ? `шаг ${i + 1}: ${card.stepTitles[card.steps[i]] || ''}` : '';
 }
 
-// Что на главной сегодня: тренировки, выбранные на эту неделю, и добавленные только на сегодня.
-// Пока выбор на неделю не сделан, показывается прежний список (без пометки недели).
-function todayItems(plan = currentPlan()) {
+// Для прежнего списка без расписания распределяем карточки по дням, сохраняя их в плане.
+function weekItems(plan = currentPlan()) {
   const week = mondayOf(S.day);
-  // Новая неделя ещё не выбрана — показываем последнюю выбранную, а если её нет — прежний список
-  const shown = plan.focus.some((f) => f.week === week) ? week
-    : plan.focus.map((f) => f.week).filter((w) => w && w < week).sort().pop() || '';
-  const isBase = (f) => (shown ? f.week === shown : !f.week && !f.day);
-  return plan.focus.filter((f) => isBase(f) || f.day === S.day); // в сохранённом порядке
+  const current = plan.focus.filter((f) => f.week === week);
+  if (current.length) return current;
+  const previous = plan.focus.filter((f) => f.week && f.week < week).map((f) => f.week).sort().pop();
+  const fallback = plan.focus.filter((f) => previous ? f.week === previous : !f.week && !f.day);
+  return fallback.some((f) => f.days) ? [] : fallback;
 }
+
+function visibleWeekItems(plan = currentPlan()) {
+  return [...weekItems(plan), ...plan.focus.filter((f) => f.day === S.day)];
+}
+
+function todayItems(plan = currentPlan()) {
+  const week = weekItems(plan);
+  const index = weekOffset(S.day);
+  const legacy = week.filter((f) => !f.days);
+  const batch = Math.ceil(legacy.length / 7);
+  const start = index * batch;
+  const today = [
+    ...week.filter((f) => f.days?.includes(index)), ...legacy.slice(start, start + Math.min(2, batch)),
+    ...plan.focus.filter((f) => f.day === S.day),
+  ];
+  return today.filter((item, i) => today.findIndex((f) => f.card === item.card) === i);
+}
+
 const weekChosen = (plan = currentPlan()) => plan.focus.some((f) => f.week === mondayOf(S.day));
+const plannerButton = (style = 'btn primary') => canWrite() && S.catalogs.k && S.catalogs.g
+  ? `<button class="${style}" data-action="week-pick">Подобрать неделю</button>` : '';
+const nextPlanRows = () => currentPlan().focus.filter((f) => f.week === addDays(mondayOf(S.day), 7));
+const daysLabel = (days) => days.map((i) => WEEKDAYS[i]).join(' · ');
+const weekPlanHint = (item) => item.easy
+  ? `<details class="week-easy"><summary>Упростить на сегодня</summary><p>${escapeHtml(item.easy)}</p></details>` : '';
 
 function trainingsHtml(title = '') {
   const plan = currentPlan();
   const edit = S.edit.trainings;
   const can = canWrite();
   const counts = todayTrains();
-  const visible = todayItems(plan);
+  const visible = edit ? visibleWeekItems(plan) : todayItems(plan);
+  const weekly = weekItems(plan);
+  const upcoming = nextPlanRows();
+  const summary = weekly.find((f) => f.summary)?.summary;
   const rows = visible.map((it, i) => {
     const { tab, id, card } = cardByRef(it.card);
     const n = counts[it.card] || 0;
@@ -717,7 +754,8 @@ function trainingsHtml(title = '') {
         <div class="tr-tile-top">
           ${card ? `<a class="item-title link" href="#/${tab}/${id}">${escapeHtml(name)}</a>` : `<span class="item-title muted">${name}</span>`}
           ${it.day ? '<span class="chip today-only">только сегодня</span>' : ''}
-          ${card && tab === 'k' ? `<span class="tr-step">${escapeHtml(currentStep(tab, card))}</span>` : ''}
+          ${card && tab === 'k' ? `<span class="tr-step">${escapeHtml(currentStep(tab, card))}</span>` : '<span class="tr-step">Игра</span>'}
+          ${weekPlanHint(it)}
         </div>
         <div class="tr-tile-foot">
           ${n && can ? `<button class="tr-progress-btn tr-tile-prog" data-action="tr-reps" data-card="${it.card}" aria-label="Повторы за сегодня: ${n}. Нажмите, чтобы убрать лишний">${count}</button>`
@@ -739,7 +777,8 @@ function trainingsHtml(title = '') {
         <div class="item-head">${card ? `<a class="item-title link" href="#/${tab}/${id}">${escapeHtml(name)}</a>` : `<span class="item-title muted">${name}</span>`}
           ${it.day ? '<span class="chip today-only">только сегодня</span>' : ''}</div>
         ${card && tab === 'k' ? `<div class="tr-step">${escapeHtml(currentStep(tab, card))}</div>` : ''}
-        ${it.note ? `<div class="muted small">${inline(it.note)}</div>` : ''}
+        ${it.days ? `<div class="muted small">${daysLabel(it.days)}</div>` : ''}
+        ${it.note ? `<div class="muted small">${it.days ? escapeHtml(it.note) : inline(it.note)}</div>` : ''}
         ${n && can && !edit
           ? `<button class="tr-progress tr-progress-btn" data-action="tr-reps" data-card="${it.card}" aria-label="Повторы за сегодня: ${n}. Нажмите, чтобы убрать лишний">${progress}</button>`
           : `<div class="tr-progress">${progress}</div>`}
@@ -753,103 +792,230 @@ function trainingsHtml(title = '') {
       </div></li>`;
   }).join('');
   const t = S.today || {};
-  const week = mondayOf(S.day);
   const chosen = weekChosen(plan);
   const editBtn = can ? `<button class="btn small${edit ? ' primary' : ''}" data-action="edit-toggle" data-section="trainings">${edit ? 'Готово' : 'Изменить'}</button>` : '';
-  const weekBanner = can && !chosen && S.contentReady
-    ? `<div class="banner week-banner"><span>${week === S.day ? 'Понедельник — ' : ''}выберите ${WEEK_SIZE} тренировок на эту неделю. Они будут на главной до воскресенья.</span>
-        <button class="btn primary" data-action="week-pick">Выбрать</button></div>` : '';
+  const schedule = (rows) => `<ul class="week-schedule">${rows.map((item) => `<li>
+    <a class="item-title link" href="#/${item.card}">${escapeHtml(cardName(item.card))}</a>
+    <span class="muted small">${item.card.startsWith('g/') ? 'Игра' : 'Тренировка'}${item.days ? ` · ${daysLabel(item.days)}` : ''}</span>
+    ${item.note ? `<p class="small">${item.days ? escapeHtml(item.note) : inline(item.note)}</p>` : ''}
+  </li>`).join('')}</ul>`;
   return `<section class="section">
-    <div class="section-head"><h2>${escapeHtml(title || t.title || 'Тренировки на сегодня')}</h2>${editBtn}</div>
-    ${weekBanner}
-    ${chosen ? `<p class="muted small">Неделя с ${dayTitle(week, { day: 'numeric', month: 'long' })}.</p>` : ''}
-    <details class="intro"><summary>Как устроены занятия</summary><div class="prose">${t.intro && t.intro.length ? renderBlocks(t.intro) : ''}
-      <p>Одно нажатие на «+1» — один повтор. Сделали все повторы — плитка станет зелёной и уйдёт вниз. Ошиблись — нажмите на счёт «2 из 5», чтобы убрать лишний повтор. Счёт начинается заново после «Легли вечером».</p></div></details>
-    <ul class="list${edit ? '' : ' tr-tiles'}">${items || emptyArt('Список пуст. Нажмите «Изменить», чтобы добавить тренировки.', 'ball', 'li')}</ul>
-    ${edit ? `<div class="edit-actions">
-      <button class="btn" data-action="tr-add">+ Добавить на сегодня</button>
-      <button class="btn" data-action="week-pick">${chosen ? 'Изменить выбор на неделю' : 'Выбрать на неделю'}</button>
-    </div>` : ''}
+    <div class="section-head"><h2>${escapeHtml(title || t.title || 'План на неделю')}</h2>${editBtn}</div>
+    ${summary ? `<p class="week-summary">${escapeHtml(summary)}</p>` : ''}
+    <div class="week-tools">${plannerButton()}${can ? '<button class="btn" data-action="tr-add">Добавить на сегодня</button>' : ''}</div>
+    ${!edit && weekly.length ? `<details class="intro" open><summary>Карточки недели</summary>${schedule(weekly)}</details>` : ''}
+    ${!edit && upcoming.length ? `<details class="intro"><summary>Следующая неделя · ${upcoming.length} карточек</summary>
+      ${upcoming[0].summary ? `<p>${escapeHtml(upcoming[0].summary)}</p>` : ''}${schedule(upcoming)}</details>` : ''}
+    ${edit ? '' : '<h3>Занятия на сегодня</h3>'}
+    <ul class="list${edit ? '' : ' tr-tiles'}">${items || emptyArt(chosen ? 'Сегодня в плане свободный день.' : 'Сегодня занятий в плане нет.', 'ball', 'li')}</ul>
+    <details class="intro"><summary>Как отмечать занятия</summary><div class="prose">
+      <p>Нажмите «+1», когда сделали повтор. Для игры один подход может означать одну короткую игру. Чтобы убрать лишнюю отметку, нажмите на счёт. Счёт начинается заново с новым днём.</p></div></details>
   </section>`;
 }
 
-// Тренировки для выбора на неделю: сначала незаконченные с прошлой недели, потом из памятки, потом начатые
-function weekRanking() {
-  const plan = currentPlan();
-  const week = mondayOf(S.day);
-  const prev = new Set(plan.focus.filter((f) => f.week !== week && !f.day).map((f) => f.card));
-  const defaults = S.defaultPlan.focus.map((f) => f.card);
-  return commandCards().map((c) => {
-    const ref = `k/${c.id}`;
-    const p = cardProgress('k', c);
-    const mastered = p.mastered || (p.total > 0 && p.done === p.total);
-    let rank = 4;
-    if (mastered) rank = 5;
-    else if (prev.has(ref)) rank = 0;
-    else if (defaults.includes(ref)) rank = 1;
-    else if (p.done > 0) rank = 2;
-    const di = defaults.indexOf(ref);
-    return { ref, card: c, rank, order: di < 0 ? 999 : di, p, mastered };
-  }).sort((a, b) => a.rank - b.rank || a.order - b.order || a.card.name.localeCompare(b.card.name, 'ru'));
+function weekCatalog() {
+  return ['k', 'g'].flatMap((tab) => (S.catalogs[tab]?.groups || []).flatMap((group) => group.cards.map((card) => ({
+    ref: `${tab}/${card.id}`, name: card.name, group: group.title,
+    description: card.subtitle || plainText(card.lead || []).slice(0, 350) ||
+      plainText(card.blocks.find((block) => block.kind === 'why')?.content || []).slice(0, 350),
+    progress: tab === 'k' ? currentStep(tab, card) : '',
+    reps: tab === 'g' ? 1 : (card.reps || MIN_REPS),
+  }))));
+}
+
+function weekTrainingContext() {
+  const cutoff = addDays(S.day, -6);
+  const recent = [...S.recent, ...S.events].filter((e) => e.day >= cutoff && e.day <= S.day);
+  const meetings = meetingNotes(recent).slice(0, 8).map((e) => `${e.day} ${e.text.slice(0, 450)}`);
+  const facts = new Map();
+  for (const e of recent) {
+    if (e.type !== 'train' || !cardByRef(e.card).card) continue;
+    if (!facts.has(e.card)) facts.set(e.card, { days: new Set(), reps: 0 });
+    const data = facts.get(e.card);
+    data.days.add(e.day);
+    data.reps++;
+  }
+  const done = [...facts].map(([ref, { days, reps }]) => `${cardName(ref)} (${ref}) · дней ${days.size}, отметок ${reps}`);
+  return [
+    `Записи за ${cutoff} – ${S.day}`,
+    `Выполненные занятия\n${done.slice(0, 30).join('\n')}`,
+    `Наблюдения за встречами с собаками\n${meetings.join('\n')}`,
+  ].join('\n\n');
+}
+
+function acceptWeekPlan(week, summary, rows) {
+  const saved = savePlan((plan) => {
+    const old = new Map(plan.focus.filter((f) => f.week === week).map((f) => [f.card, f]));
+    plan.focus = [
+      ...rows.map((row) => ({
+        id: old.get(row.ref)?.id || rid(), card: row.ref, v: PLAN_VERSION, day: '', week,
+        days: row.days, target: row.target, note: row.reason, easy: row.easy, summary,
+      })),
+      ...plan.focus.filter((f) => f.week !== week),
+    ];
+  });
+  if (saved) toast(`План сохранён · ${weekRange(week)}`);
+  return saved;
 }
 
 function weekPickSheet() {
-  const plan = currentPlan();
-  const week = mondayOf(S.day);
-  const ranking = weekRanking();
-  const current = plan.focus.filter((f) => f.week === week).map((f) => f.card);
-  const selected = new Set(current.length ? current : ranking.filter((x) => !x.mastered).slice(0, WEEK_SIZE).map((x) => x.ref));
-  const info = new Map(ranking.map((x) => [x.ref, x]));
-  const groups = S.catalogs.k.groups.map((g) => `<h3>${escapeHtml(g.title)}</h3>${g.cards.map((c) => {
-    const x = info.get(`k/${c.id}`);
-    const status = x.mastered ? 'освоено' : x.p.done ? `освоено шагов ${x.p.done} из ${x.p.total}` : 'ещё не начинали';
-    return `<label class="choice-row"><input type="checkbox" name="cards" value="k/${c.id}"${selected.has(`k/${c.id}`) ? ' checked' : ''}>
-      <span><span class="choice-name">${escapeHtml(c.name)}</span><span class="muted small">${status}</span></span></label>`;
-  }).join('')}`).join('');
-  openSheet(`<form class="form week-pick">
-    <h2>Тренировки на неделю</h2>
-    <p class="muted">Неделя с ${dayTitle(week, { day: 'numeric', month: 'long' })}. Отметьте ${WEEK_SIZE} тренировок — они будут на главной до воскресенья.
-      Заранее отмечены незаконченные с прошлой недели и из памятки. Добавить что-то на один день можно в любой момент.</p>
-    <p class="pick-count" aria-live="polite">Выбрано: <b>${selected.size}</b> из ${WEEK_SIZE}</p>
-    ${groups}
-    <div class="form-actions sticky"><button type="button" class="btn" data-action="sheet-close">Отмена</button><button class="btn primary">Сохранить на неделю</button></div>
-  </form>`, (fd) => {
-    const chosen = new Set(fd.getAll('cards'));
-    if (!chosen.size) { toast('Отметьте хотя бы одну тренировку.'); return; }
-    const notes = new Map(S.defaultPlan.focus.map((f) => [f.card, f.note]));
-    const order = ranking.map((x) => x.ref).filter((ref) => chosen.has(ref));
-    savePlan((p) => {
-      const old = new Map(p.focus.filter((f) => f.week === week).map((f) => [f.card, f]));
-      // Оставляем только добавленное на сегодня и позже; прошлые недели и старый список больше не нужны
-      const keepDays = p.focus.filter((f) => f.day && f.day >= S.day && !chosen.has(f.card));
-      p.schedule = [];
-      p.focus = [
-        ...order.map((ref) => old.get(ref) || { id: rid(), card: ref, target: MIN_REPS, note: notes.get(ref) || '', v: PLAN_VERSION, week, day: '' }),
-        ...keepDays,
-      ];
-    });
-    toast(`На неделю выбрано: ${order.length}.`);
-  });
-  const count = () => { sheet.querySelector('.pick-count b').textContent = sheet.querySelectorAll('input[name=cards]:checked').length; };
-  sheet.querySelector('.week-pick').addEventListener('change', count);
-}
+  if (!canWrite() || !S.catalogs.k || !S.catalogs.g) return;
+  const catalog = weekCatalog();
+  const byRef = new Map(catalog.map((card) => [card.ref, card]));
+  const thisWeek = mondayOf(S.day);
+  const next = addDays(thisWeek, 7);
+  const todayIndex = weekOffset(S.day);
+  const drafts = new Map();
+  openSheet(`<form class="form week-planner">
+    <h2>Подобрать неделю</h2>
+    <p class="muted">Gemini предложит 3–5 карточек из каталога, включая игры. Приложение распределит занятия по дням. Перед сохранением можно изменить карточки и частоту.</p>
+    <label>Неделя <select name="week">
+      ${todayIndex <= 4 ? `<option value="${thisWeek}">Эта · ${weekRange(thisWeek)}</option>` : ''}
+      <option value="${next}"${todayIndex >= 4 ? ' selected' : ''}>Следующая · ${weekRange(next)}</option>
+    </select></label>
+    <label>Как прошла неделя и над чем хотите поработать?
+      <textarea name="request" rows="3" maxlength="2000" placeholder="Например, Батон спокойнее встречал собак, но после шумной прогулки долго не мог уснуть. Хочу поработать над расслаблением."></textarea>
+    </label>
+    <p class="muted small">Gemini учтёт запрос, отметки о занятиях и наблюдения за встречами за последние 7 дней.</p>
+    <button class="btn primary" type="submit">Предложить план</button>
+    <p class="week-status small" role="status" hidden></p>
+    <div class="week-draft"></div>
+  </form>`, null);
+  const form = sheet.querySelector('.week-planner');
+  const preview = form.querySelector('.week-draft');
+  const status = form.querySelector('.week-status');
+  const weekSelect = form.elements.week;
+  const request = form.elements.request;
+  const submit = form.querySelector('button[type="submit"]');
+  const blank = () => ({ ref: '', sessions: 1, target: 1, reason: '', easy: '' });
 
-// Повторы за сегодня по одной тренировке — чтобы убрать ошибочный, даже если «Отменить» уже пропало
-function repsSheet(ref) {
-  const list = S.events.filter((e) => e.type === 'train' && e.card === ref).sort((a, b) => b.at - a.at);
-  if (!list.length) return;
-  openSheet(`<div class="form"><h2>${escapeHtml(cardName(ref))}</h2>
-    <p class="muted">Повторы за сегодня. Лишний можно убрать — например, если отметили уже после полуночи.</p>
-    <ul class="ev-list">${list.map((e) => `<li><div class="ev-row"><span class="ev-time">${fmtTime(e.at)}</span>
-      <span class="ev-main"><span class="ev-label">Повтор</span>${e.name ? `<span class="ev-by">${escapeHtml(e.name)}</span>` : ''}</span>
-      <button class="btn small danger" data-action="tr-rep-del" data-id="${e.id}">Убрать</button></div></li>`).join('')}</ul>
-    <div class="form-actions"><button type="button" class="btn" data-action="sheet-close">Закрыть</button></div></div>`, null);
+  function showStatus(message = '') {
+    status.textContent = message;
+    status.hidden = !message;
+  }
+
+  function showDraft(focusField) {
+    const week = weekSelect.value;
+    if (!drafts.has(week)) {
+      const current = currentPlan().focus.filter((f) => f.week === week && byRef.has(f.card));
+      drafts.set(week, {
+        summary: current.find((f) => f.summary)?.summary || '',
+        scheduled: current.every((f) => f.days?.length),
+        rows: current.length <= WEEK_MAX ? current.map((f) => ({
+          ref: f.card, sessions: f.days?.length || 2, target: targetOf(f),
+          reason: f.note, easy: f.easy || '', days: f.days,
+        })) : [],
+      });
+    }
+    const draft = drafts.get(week);
+    const start = week === thisWeek ? todayIndex : 0;
+    const rows = draft.scheduled ? draft.rows : planWeek(draft.rows.filter((row) => row.ref), start);
+    const used = new Set(rows.map((row) => row.ref));
+    const valid = rows.length >= WEEK_MIN && rows.length === draft.rows.length && rows.some((row) => row.ref.startsWith('k/'));
+    preview.innerHTML = `${draft.rows.length ? `<h3>Карточки недели</h3>` : ''}
+      ${draft.summary ? `<p class="week-summary">${escapeHtml(draft.summary)}</p>` : ''}
+      ${draft.rows.map((row, i) => {
+        const scheduled = rows.find((item) => item.ref === row.ref);
+        return `<fieldset class="week-draft-card">
+          <legend>${row.ref ? (row.ref.startsWith('g/') ? 'Игра' : 'Тренировка') : 'Новая карточка'}</legend>
+          <label>Карточка <select data-row="${i}" data-field="ref">
+            <option value="">Выберите карточку</option>
+            ${['k', 'g'].map((tab) => `<optgroup label="${TABS[tab].title}">${catalog.filter((c) => c.ref.startsWith(tab + '/') && (!used.has(c.ref) || c.ref === row.ref)).map((c) =>
+              `<option value="${c.ref}"${c.ref === row.ref ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</optgroup>`).join('')}
+          </select></label>
+          ${scheduled ? `<label>Занятий за неделю <select data-row="${i}" data-field="sessions">
+            ${WEEKDAYS.slice(0, Math.min(5, Math.max(7 - start, row.sessions))).map((_, index) => index + 1).map((n) => `<option value="${n}"${row.sessions === n ? ' selected' : ''}>${n}</option>`).join('')}
+          </select></label>
+          <p class="small muted">${daysLabel(scheduled.days)} · ${row.target} за занятие${scheduled.days.length < row.sessions ? ' · частота снижена по оставшимся дням' : ''}</p>
+          ${row.reason ? `<p>${escapeHtml(row.reason)}</p>` : ''}
+          ${row.easy ? `<p class="small"><strong>Если день сложный</strong> · ${escapeHtml(row.easy)}</p>` : ''}` : ''}
+          <button type="button" class="btn small" data-row="${i}" data-draft="remove">Убрать карточку</button>
+        </fieldset>`;
+      }).join('')}
+      <div class="week-tools">
+        ${draft.rows.length < WEEK_MAX ? `<button class="btn" type="button" data-draft="add">${draft.rows.length ? 'Добавить карточку' : 'Собрать вручную'}</button>` : ''}
+        ${draft.rows.length ? `<button class="btn primary" type="button" data-draft="accept"${valid ? '' : ' disabled'}>Сохранить план</button>` : ''}
+      </div>
+      ${draft.rows.length && !valid ? '<p class="muted small">Выберите 3–5 карточек, включая хотя бы одну тренировку.</p>' : ''}
+      ${rows.length ? `<p class="muted small">${rows.length} из ${WEEK_MAX} карточек · до двух занятий в день.</p>` : ''}`;
+    if (focusField) preview.querySelector(focusField)?.focus({ preventScroll: true });
+    return { draft, rows, valid };
+  }
+
+  weekSelect.addEventListener('change', () => { showStatus(); showDraft(); });
+  preview.addEventListener('change', (event) => {
+    const { row, field } = event.target.dataset;
+    const draft = drafts.get(weekSelect.value);
+    const item = draft.rows[row];
+    if (!item) return;
+    if (field === 'ref') {
+      const ref = event.target.value;
+      if (ref && (!byRef.has(ref) || draft.rows.some((other) => other !== item && other.ref === ref))) return;
+      Object.assign(item, { ...blank(), ref });
+    }
+    if (field === 'sessions') item.sessions = Number(event.target.value);
+    draft.scheduled = false;
+    showDraft(`[data-row="${row}"][data-field="${field}"]`);
+  });
+  preview.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-draft]');
+    if (!button) return;
+    const draft = drafts.get(weekSelect.value);
+    if (button.dataset.draft === 'add' && draft.rows.length < WEEK_MAX) {
+      draft.scheduled = false;
+      draft.rows.push(blank());
+      showDraft(`[data-row="${draft.rows.length - 1}"][data-field="ref"]`);
+    } else if (button.dataset.draft === 'remove') {
+      draft.scheduled = false;
+      draft.rows.splice(Number(button.dataset.row), 1);
+      showDraft();
+    } else if (button.dataset.draft === 'accept') {
+      const { rows, valid } = showDraft();
+      if (!valid || !canWrite()) return;
+      if (acceptWeekPlan(weekSelect.value, draft.summary, rows)) closeSheet();
+    }
+  });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const question = request.value.trim();
+    if (!question) { showStatus('Напишите пару слов о неделе.'); request.focus(); return; }
+    const week = weekSelect.value;
+    const days = week === thisWeek ? 7 - todayIndex : 7;
+    // Сохраняем видимый черновик, пока Gemini подбирает карточки.
+    if (submit.disabled) return;
+    submit.disabled = weekSelect.disabled = true;
+    showStatus('Gemini подбирает карточки…');
+    try {
+      const result = await store.askAi({ mode: 'week-plan', question, days, catalog, context: weekTrainingContext() });
+      if (!form.isConnected || sheet.hidden) return;
+      if (!result) { showStatus('Gemini доступен в подключённом приложении. Здесь можно собрать план вручную.'); return; }
+      const rows = result.plan?.cards;
+      if (!Array.isArray(rows) || rows.length < WEEK_MIN || rows.length > WEEK_MAX ||
+          new Set(rows.map((row) => row?.ref)).size !== rows.length ||
+          rows.some((row) => !byRef.has(row?.ref) || !Number.isInteger(row.sessions) ||
+            row.sessions < 1 || row.sessions > Math.min(5, days))) {
+        showStatus('Сейчас не удалось подобрать подходящие карточки. Попробуйте ещё раз или соберите план вручную.');
+        return;
+      }
+      drafts.set(week, { summary: result.plan.summary, rows });
+      showStatus('Проверьте карточки и дни занятий.');
+      showDraft();
+    } catch (error) {
+      if (form.isConnected && !sheet.hidden) showStatus(error.code === 'functions/resource-exhausted'
+        ? 'Лимит Gemini на сегодня исчерпан. План можно собрать вручную.'
+        : 'Gemini пока не смог составить план. Попробуйте ещё раз или соберите его вручную.');
+    } finally {
+      submit.disabled = weekSelect.disabled = false;
+    }
+  });
+  showDraft();
 }
 
 function ideasHtml() {
-  if (!canWrite() || !S.catalogs.k || !S.catalogs.g) return '';
+  if (weekChosen() || !canWrite() || !S.catalogs.k || !S.catalogs.g) return '';
   const plan = currentPlan();
-  const refs = new Set(todayItems(plan).map((f) => f.card));
+  const refs = new Set(visibleWeekItems(plan).map((f) => f.card));
   const all = (tab) => S.catalogs[tab].groups.flatMap((g) => g.cards);
   const ideas = pickIdeas({
     day: S.day, games: all('g'), trainings: all('k'), inPlan: (ref) => refs.has(ref),
@@ -877,7 +1043,7 @@ function ideasHtml() {
   const html = row('game', '🎲', 'Игра', ideas.game, ideas.gameCount) + row('training', '🎯', 'Тренировка', ideas.training, ideas.trainingCount);
   return html ? `<section class="section">
     <div class="section-head"><h2>Идеи на сегодня</h2></div>
-    <p class="muted small">Игра и тренировка вне плана — если есть время и настроение. «+1» — сыграли или сделали, ↻ — другая идея.</p>
+    <p class="muted small">Дополнительные занятия по желанию.</p>
     <div class="ideas tr-tiles">${html}</div></section>` : '';
 }
 
@@ -910,8 +1076,8 @@ function heroHtml() {
   const p = dayProgress();
   const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
   const age = ageText(S.pet && S.pet.birth, S.day);
-  const headline = !p.items.length ? 'Новый день'
-    : p.finished === p.items.length ? 'Все тренировки сделаны!' : `Тренировки: ${p.finished} из ${p.items.length}`;
+  const headline = !p.items.length ? (weekChosen() ? 'Свободный день' : 'Новый день')
+    : p.finished === p.items.length ? 'План на сегодня выполнен!' : `Занятия сегодня · ${p.finished} из ${p.items.length}`;
   return `<section class="hero${S.photo ? '' : ' no-photo'}">
     <div class="hero-head">
       <span class="hero-pill"><i></i>${escapeHtml(DOG())}${age ? ` · ${age}` : ''}</span>
@@ -920,15 +1086,15 @@ function heroHtml() {
     ${S.photo ? `<div class="photo-frame hero-media">${profilePhotoHtml()}</div>` : ''}
     <div class="hero-copy">
       <h2>${headline}</h2>
-      <p>${p.total ? `Повторы: ${p.done} из ${p.total}` : 'Выберите тренировки на неделю — и здесь появится прогресс.'}</p>
+      ${p.total ? `<p>Подходы · ${p.done} из ${p.total}</p>
       <div class="hero-meta"><span>Прогресс дня</span><strong>${pct}%</strong></div>
       <div class="hero-trackwrap"><div class="hero-track" role="img" aria-label="Прогресс дня ${pct}%"><span style="width:${pct}%"></span></div>
-        <span class="hero-paw" style="left:${pct}%">${pawIcon()}</span></div>
+        <span class="hero-paw" style="left:${pct}%">${pawIcon()}</span></div>` : ''}
     </div>
   </section>`;
 }
 
-// Тренировки дня на главной: весь список в порядке плана, включая выполненные
+// План на сегодня с быстрыми отметками и переходом в полное расписание.
 function homeTrainingsHtml() {
   if (S.today && (S.today.raw || S.today.error)) return '';
   const can = canWrite();
@@ -939,22 +1105,26 @@ function homeTrainingsHtml() {
     const target = targetOf(it);
     const name = card ? card.name : 'Карточка не найдена';
     return `<li class="mini-row${n >= target ? ' done' : ''}">
-      ${card ? `<a class="mini-name" href="#/${tab}/${id}">${escapeHtml(name)}</a>` : `<span class="mini-name muted">${name}</span>`}
-      ${n && can ? `<button class="mini-count" data-action="tr-reps" data-card="${it.card}" aria-label="Повторы за сегодня: ${n}. Нажмите, чтобы убрать лишний">${n} из ${target}</button>`
+      <div class="mini-week-card">
+        <span class="muted small">${tab === 'g' ? 'Игра' : 'Тренировка'}${it.day ? ' · только сегодня' : ''}</span>
+        ${card ? `<a class="mini-name" href="#/${tab}/${id}">${escapeHtml(name)}</a>` : `<span class="mini-name muted">${name}</span>`}
+        ${weekPlanHint(it)}
+      </div>
+      ${n && can ? `<button class="mini-count" data-action="tr-reps" data-card="${it.card}" aria-label="Подходы за сегодня: ${n}. Нажмите, чтобы убрать лишний">${n} из ${target}</button>`
         : `<span class="mini-count">${n} из ${target}</span>`}
-      <button class="mini-tap" data-action="tr-tap" data-card="${it.card}"${can && card ? '' : ' disabled'} aria-label="Отметить повтор: ${escapeHtml(name)}">+1</button>
+      <button class="mini-tap" data-action="tr-tap" data-card="${it.card}"${can && card ? '' : ' disabled'} aria-label="Отметить подход: ${escapeHtml(name)}">+1</button>
     </li>`;
   }).join('');
   const chosen = weekChosen();
-  const banner = can && !chosen && S.contentReady
-    ? `<div class="banner week-banner"><span>Выберите ${WEEK_SIZE} тренировок на эту неделю.</span><button class="btn small primary" data-action="week-pick">Выбрать</button></div>` : '';
+  const upcoming = nextPlanRows();
   const body = list ? `<ul class="mini-list">${list}</ul>`
-    : '<p class="muted">На сегодня тренировок нет. Выберите их во вкладке «Тренировки».</p>';
-  return `<section class="card">
-    <div class="card-head"><h2>Тренировки дня</h2></div>
-    ${banner}
+    : `<p class="muted">${chosen ? 'Сегодня в плане свободный день.' : 'На сегодня нет запланированных занятий.'}</p>`;
+  return `<section class="card home-week">
+    <div class="card-head"><h2>План на сегодня</h2><a class="text-link" href="#/k">Весь план ›</a></div>
     ${body}
-    <a class="text-link more" href="#/k">Весь план ›</a>
+    <div class="week-tools">${plannerButton('btn small primary')}</div>
+    ${upcoming.length ? `<p class="muted small">Следующая неделя уже запланирована · ${upcoming.length} карточек.</p>`
+       : !chosen ? '<p class="muted small">Расскажите, как прошла неделя. Gemini предложит 3–5 тренировок и игр.</p>' : ''}
   </section>`;
 }
 
@@ -1020,11 +1190,11 @@ function renderHome() {
   return `${pageHead({ eyebrow: cap(dayTitle(S.day)), title: greeting(), h1Class: 'greet' })}
     ${statusBanner()}
     ${heroHtml()}
+    ${homeTrainingsHtml()}
     ${weekCardHtml()}
     ${gameInviteHtml()}
     ${homeJournalHtml()}
     ${factHtml()}
-    ${homeTrainingsHtml()}
     ${homeHealthHtml()}`;
 }
 
@@ -1064,7 +1234,7 @@ function daySectionsHtml() {
 function renderTrainingsPage() {
   const t = S.today || {};
   const week = mondayOf(S.day);
-  return `${pageHead({ eyebrow: weekChosen() ? `Неделя с ${dayTitle(week, { day: 'numeric', month: 'long' })}` : 'Тренировки и игры', title: 'Тренировки', sub: 'План на неделю, подсказки на день и все тренировки и игры.', plus: { action: 'new-card-sheet', label: 'Добавить' } })}
+  return `${pageHead({ eyebrow: weekChosen() ? `Неделя с ${dayTitle(week, { day: 'numeric', month: 'long' })}` : 'Тренировки и игры', title: 'Тренировки', sub: 'План, расписание и каталог тренировок и игр.', plus: { action: 'new-card-sheet', label: 'Добавить' } })}
     ${statusBanner()}
     ${t.raw ? `<div class="prose">${safe(() => renderBlocks(parseBlocks(t.raw)), t.raw)}</div>` : trainingsHtml('План на неделю')}
     ${t.error ? '<p class="empty">Не удалось загрузить план. Проверьте интернет.</p>' : ''}
@@ -2811,6 +2981,75 @@ const TRAINING_ILLUSTRATIONS = {
   },
 };
 
+function meetingNotes(events = [...S.recent, ...S.events]) {
+  const relevant = events.filter((e) => e.type === 'note' && e.card === DOG_MEETING_CARD);
+  return [...new Map(relevant.map((e) => [e.id, e])).values()].sort((a, b) => new Date(b.at) - new Date(a.at));
+}
+
+function meetingNotesList(notes, editable) {
+  return `<ul class="meeting-notes">${notes.map((e) => {
+    const body = `<strong>${fmtDate(e.at)} · ${fmtTime(e.at)}</strong><span>${escapeHtml(e.text)}</span>`;
+    return `<li>${editable
+      ? `<button class="meeting-note" type="button" data-meeting-note="${escapeHtml(e.id)}">${body}</button>`
+      : `<div class="meeting-note">${body}</div>`}</li>`;
+  }).join('')}</ul>`;
+}
+
+function meetingDiaryHtml() {
+  const recent = meetingNotes();
+  return `<section class="blk meeting-diary">
+    <h2>Дневник наблюдений</h2>
+    <p class="muted small">Записывайте, на какой дистанции Батон заметил собаку, как отреагировал и что помогло переключиться.</p>
+    ${canWrite() ? `<div class="week-tools">
+      <button class="btn primary" data-action="meeting-add">Записать встречу</button>
+      <button class="btn" data-action="meeting-history">Вся история</button>
+    </div>` : ''}
+    ${recent.length ? meetingNotesList(recent.slice(0, 3), false) : '<p class="muted small">Недавних наблюдений пока нет.</p>'}
+  </section>`;
+}
+
+function meetingSheet() {
+  const choices = [
+    ['reaction', 'Реакция', ['Спокойно посмотрел', 'Замер или напрягся', 'Потянулся к собаке', 'Лаял или бросался', 'Отвёл взгляд или отошёл']],
+    ['switch', 'Переключился', ['Сам', 'С подсказкой или лакомством', 'После увеличения дистанции', 'С трудом', 'Не получилось']],
+    ['recovery', 'Восстановился', ['Сразу', 'За несколько секунд', 'Через минуту или позже', 'Ещё долго был напряжён']],
+  ];
+  openSheet(`<form class="form"><h2>Записать встречу</h2>
+    <p class="muted small">Дата и время добавятся автоматически.</p>
+    <label>Где встретились <input name="place" maxlength="160" placeholder="Например, у подъезда"></label>
+    <label>Примерная дистанция <input name="distance" maxlength="80" placeholder="Например, 10 м"></label>
+    ${choices.map(([key, title, labels]) => `<label>${title}<select name="${key}"${key === 'reaction' ? ' required' : ''}>
+      <option value="">Выберите</option>${labels.map((label) => `<option>${label}</option>`).join('')}</select></label>`).join('')}
+    <label>Что помогло <input name="help" maxlength="240" placeholder="Например, отошли дугой"></label>
+    <label>Другие наблюдения <textarea name="detail" rows="2" maxlength="500"></textarea></label>
+    <div class="form-actions"><button type="button" class="btn" data-action="sheet-close">Отмена</button><button class="btn primary">Сохранить</button></div>
+  </form>`, (fd) => {
+    const fields = [['place', 'Где'], ['distance', 'Дистанция'], ...choices, ['help', 'Что помогло'], ['detail', 'Заметка']];
+    const text = fields.flatMap(([key, label]) => {
+      const value = String(fd.get(key) || '').trim();
+      return value ? [`${label}: ${value}`] : [];
+    }).join('\n');
+    saveEvent('note', { card: DOG_MEETING_CARD, text });
+  });
+}
+
+async function meetingHistorySheet() {
+  openSheet(`<div class="form"><h2>Дневник наблюдений</h2><div class="meeting-history" aria-live="polite">Загружаем…</div>
+    <button class="btn" data-action="sheet-close">Закрыть</button></div>`, null);
+  const target = sheet.querySelector('.meeting-history');
+  try {
+    const notes = meetingNotes(await store.loadNotes(DOG_MEETING_CARD));
+    if (!target.isConnected || sheet.hidden) return;
+    target.innerHTML = notes.length ? meetingNotesList(notes, canWrite()) : '<p class="muted">Наблюдений пока нет.</p>';
+    target.addEventListener('click', (event) => {
+      const id = event.target.closest('[data-meeting-note]')?.dataset.meetingNote;
+      if (id && canWrite()) editEvent(id, notes.find((e) => e.id === id));
+    });
+  } catch {
+    target.textContent = 'Не удалось загрузить историю. Проверьте подключение.';
+  }
+}
+
 function renderCard(tab, id) {
   // Старая ссылка на переименованную карточку (#/k/odinochestvo) открывает новую
   const card = findCard(tab, id) || findCard(...newRef(`${tab}/${id}`).split('/'));
@@ -2860,6 +3099,7 @@ function renderCard(tab, id) {
     ${tab === 'k' ? `<p class="reps-line">🎯 Повторов в день: <b>${card.reps || MIN_REPS}</b>${canWrite() ? ` <a href="#/edit/k/${card.id}">изменить</a>` : ''}</p>` : ''}
     ${prog}
     ${tab === 'k' ? placesHtml(tab, card) : ''}
+    ${`${tab}/${card.id}` === DOG_MEETING_CARD ? meetingDiaryHtml() : ''}
     ${card.steps.length || card.hasResult ? statusBanner() : ''}
     ${body}
     ${tab === 't' ? readToggle(readKey('tip', card.id), 'прочитанным') : ''}`;
@@ -4798,7 +5038,7 @@ function saveTrain(ref, allDone = false) {
   const n = (todayTrains()[ref] || 0) + 1; // считаем до записи: хранилище может обновить журнал сразу
   const id = store.addEvent({ type: 'train', card: ref, at, day: S.day });
   const it = todayItems().find((f) => f.card === ref);
-  toast(allDone ? 'Все тренировки на сегодня сделаны! Батончик молодец 🐾' : `${TRAIN.label}: ${cardName(ref)}${it ? ` — ${Math.min(n, 99)} из ${targetOf(it)}` : ''}`, {
+  toast(allDone ? 'План на сегодня выполнен! 🐾' : `${TRAIN.label}: ${cardName(ref)}${it ? ` — ${Math.min(n, 99)} из ${targetOf(it)}` : ''}`, {
     label: 'Отменить', onClick: () => { if (id) store.deleteEvent(id); },
   });
 }
@@ -4855,7 +5095,7 @@ function addTrainingSheet() {
       `<button type="button" class="pick" data-action="tr-pick" data-card="${tab}/${c.id}">${escapeHtml(c.name)}${c.subtitle ? `<span class="muted">${escapeHtml(c.subtitle)}</span>` : ''}</button>`).join('')}`;
   })).join('');
   openSheet(`<div class="form"><h2>Добавить на сегодня</h2>
-    <p class="muted">Тренировка или игра появится на главной только сегодня. Чтобы заниматься ею всю неделю, выберите её в «Изменить выбор на неделю».</p>
+    <p class="muted">Тренировка или игра появится на главной только сегодня. Для регулярных занятий добавьте её в недельный план.</p>
     ${groups || '<p class="muted">Всё уже в списке.</p>'}
     <div class="form-actions"><button type="button" class="btn" data-action="sheet-close">Закрыть</button></div></div>`, null);
 }
@@ -4926,10 +5166,11 @@ function lastGrams() {
   return meals.length ? meals[0].grams : '';
 }
 
-function editEvent(id) {
-  const e = S.events.find((x) => x.id === id);
+function editEvent(id, e = S.events.find((x) => x.id === id)) {
   if (!e) return;
-  const t = EVENT_TYPES[e.type] || { label: e.type, icon: '' };
+  const t = e.type === 'note' && e.card === DOG_MEETING_CARD
+    ? { label: 'Встреча с собакой', icon: '🐾', text: true }
+    : (EVENT_TYPES[e.type] || { label: e.type, icon: '' });
   openSheet(`<form class="form"><h2>${t.icon} ${t.label}</h2>
     <label>Время <input type="time" name="time" required value="${fmtTime(e.at)}"></label>
     ${e.day === S.day ? '<p class="muted small ev-when" hidden></p>' : ''}
@@ -4951,6 +5192,7 @@ function editEvent(id) {
     if (t.subs) patch.sub = String(fd.get('sub'));
     if (t.grams && gramsOf(fd)) patch.grams = gramsOf(fd);
     store.updateEvent(e.id, patch);
+    if (!patch.day && e.day < S.day) loadRecent();
     if (patch.day) { loadRecent(); toast(`Запись перенесена на ${dayTitle(patch.day, { day: 'numeric', month: 'long' })}, ${fmtTime(patch.at)}.`); }
   });
   watchPastTime(e.type);
@@ -5101,15 +5343,15 @@ const actions = {
     if (!item) return;
     const { tab, card } = cardByRef(item.card);
     // У тренировки число хранится в карточке («Повторов в день»), у игры — в списке
-    if (tab === 'k' && card) setCardReps(item.card, targetOf(item) + +el.dataset.dir);
+    if (tab === 'k' && card && !item.days) setCardReps(item.card, targetOf(item) + +el.dataset.dir);
     else savePlan((p) => {
       const it = p.focus.find((x) => x.id === el.dataset.id);
       if (it) it.target = Math.min(MAX_REPS, Math.max(1, it.target + +el.dataset.dir));
     });
   },
-  // Стрелки двигают пункт среди тех, что видны сегодня
+  // Стрелки двигают пункт среди видимых карточек плана
   'tr-move': (el) => savePlan((p) => {
-    const ids = todayItems(p).map((f) => f.id);
+    const ids = visibleWeekItems(p).map((f) => f.id);
     const i = ids.indexOf(el.dataset.id);
     const j = i + +el.dataset.dir;
     if (i < 0 || j < 0 || j >= ids.length) return;
@@ -5241,10 +5483,13 @@ const actions = {
   },
   'ev-sub': (el) => { closeSheet(); saveEvent(el.dataset.type, { sub: el.dataset.sub }); },
   'ev-edit': (el) => editEvent(el.dataset.id),
+  'meeting-add': () => meetingSheet(),
+  'meeting-history': () => meetingHistorySheet(),
   'ev-delete': (el) => {
     if (!confirm('Удалить запись?')) return;
     store.deleteEvent(el.dataset.id);
     closeSheet();
+    loadRecent();
   },
   // Редактор карточек
   'notes-filter': (el) => {

@@ -1857,3 +1857,26 @@ button.choice.on { background: var(--accent-soft); border-color: var(--accent); 
 .ask-search { display: block; width: 100%; height: 56px; margin-top: 8px; border: 0; background: transparent; color-scheme: normal; }
 /* Реплика не прячется под шапкой сверху и под полем вопроса с нижней панелью снизу */
 .ask-msg { scroll-margin-top: 84px; scroll-margin-bottom: calc(env(safe-area-inset-bottom) + 150px); }
+
+/* Недельный план и наблюдения за встречами. */
+.week-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.home-week .mini-row { padding-block: 9px; }
+.mini-week-card { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.week-summary { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); line-height: 1.45; }
+.week-schedule, .meeting-notes { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.week-schedule li { display: grid; gap: 3px; padding: 10px 0; border-top: 1px solid var(--line); }
+.week-schedule p, .week-easy p, .week-draft-card p { margin: 0; }
+.week-easy { margin-top: 4px; font-size: .83rem; line-height: 1.5; }
+.week-easy summary { color: var(--accent-text); cursor: pointer; }
+.week-easy p { padding-top: 3px; }
+.week-draft { display: grid; gap: 8px; }
+.week-draft h3, .week-status, .week-draft .week-summary { margin: 0; }
+.week-draft-card { display: grid; min-width: 0; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.week-draft-card legend { color: var(--accent-text); font-weight: 700; }
+.week-draft-card .btn { justify-self: start; }
+.meeting-note {
+  display: grid; gap: 4px; width: 100%; padding: 10px 0; border: 0; border-top: 1px solid var(--line);
+  background: transparent; color: var(--text); font: inherit; text-align: left;
+}
+.meeting-note span { white-space: pre-line; font-size: .9rem; }
+button.meeting-note { cursor: pointer; }
