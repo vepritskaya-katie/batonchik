@@ -11,6 +11,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { GoogleGenAI } from '@google/genai';
 import { tick, testPush } from './core.js';
+import { WEEK_CONFIG, cleanWeekInput, readWeekPlan } from './week-plan.js';
 import { AI_LOCATION, cleanInput, buildContents, takeQuota, refundQuota, askModel, errorText, moscowDay } from './ai.js';
 
 // Бельгия — ближайший к Москве регион; одна копия функции — больше не нужно
@@ -42,16 +43,23 @@ export const sendTestPush = onCall(async (req) => {
 let genai = null;
 export const askAi = onCall({ timeoutSeconds: 120, memory: '512MiB' }, async (req) => {
   const { db, uid } = await allowedUser(req);
+  const weekly = req.data?.mode === 'week-plan';
   let input;
-  try { input = cleanInput(req.data); } catch (err) {
-    throw new HttpsError('invalid-argument', err && err.code === 'image' ? 'Не получилось прочитать фото — попробуйте другое.' : 'Пустой вопрос.');
+  try { input = weekly ? cleanWeekInput(req.data) : cleanInput(req.data); } catch (err) {
+    throw new HttpsError('invalid-argument', weekly ? 'Добавьте запрос и выберите неделю.' : err && err.code === 'image' ? 'Не получилось прочитать фото — попробуйте другое.' : 'Пустой вопрос.');
   }
   const day = moscowDay();
   const quota = await takeQuota(db, uid, day);
   if (!quota.ok) throw new HttpsError('resource-exhausted', 'На сегодня вопросы закончились — завтра можно снова.');
   if (!genai) genai = new GoogleGenAI({ enterprise: true, project: process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT, location: AI_LOCATION });
   try {
-    const { text, model, sources, searchHtml, queries } = await askModel((params) => genai.models.generateContent(params), buildContents(input));
+    const generate = (params) => genai.models.generateContent(params);
+    if (weekly) {
+      const contents = [{ role: 'user', parts: [{ text: JSON.stringify(input) }] }];
+      const { text, model } = await askModel(generate, contents, undefined, { search: false, generation: WEEK_CONFIG });
+      return { plan: readWeekPlan(text, input), model, left: quota.left };
+    }
+    const { text, model, sources, searchHtml, queries } = await askModel(generate, buildContents(input));
     return { text, model, sources, searchHtml, queries, left: quota.left };
   } catch (err) {
     console.error('askAi:', err && err.status, err && err.message);

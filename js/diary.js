@@ -137,7 +137,10 @@ export function weekSummary(thisWeek, prevWeek) {
 
 // ---------- Разметка ----------
 
+export const DOG_MEETING_CARD = 'k/spokoynye-vstrechi-s-sobakami';
+
 export function eventLabel(e) {
+  if (e.type === 'note' && e.card === DOG_MEETING_CARD) return '🐾 Встреча с собакой';
   const t = EVENT_TYPES[e.type] || { icon: '•', label: e.type };
   return `${t.icon} ${t.label}${e.sub && SUBS[e.sub] ? ` — ${SUBS[e.sub]}` : ''}${e.grams ? ` — ${e.grams} г` : ''}`;
 }

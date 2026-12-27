@@ -118,12 +118,12 @@ export function groundingOf(res) {
 
 // generate({ model, contents, config }) → ответ модели (в index.js — @google/genai, в проверках — заглушка).
 // search — разрешить поиск Google. Если модель не принимает поиск, повторяем без него
-export async function askModel(generate, contents, models = AI_MODELS, { search = true } = {}) {
+export async function askModel(generate, contents, models = AI_MODELS, { search = true, generation = {} } = {}) {
   let lastErr = null;
   for (const model of models) {
     for (const withSearch of search ? [true, false] : [false]) {
       try {
-        const config = { systemInstruction: SYSTEM, maxOutputTokens: 8192, temperature: 0.6 };
+        const config = { systemInstruction: SYSTEM, maxOutputTokens: 8192, temperature: 0.6, ...generation };
         if (withSearch) config.tools = [{ googleSearch: {} }];
         const res = await generate({ model, contents, config });
         const text = String((res && res.text) || '').trim();
