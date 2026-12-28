@@ -1,7 +1,7 @@
 // Экраны приложения «Батончик»: Главная, День, Тренировки (с играми), Паспорт, Советы (с Каналами), Дневник и настройки.
 
 import { parseBlocks, parseCatalog, parseCardMd, parseToday, renderBlocks, inline, escapeHtml, hash, plainText, stepKey as stepKeyFor } from './md.js';
-import { createStore } from './store.js';
+import { createStore, DAY_EXTRA_CHECK } from './store.js';
 import { cardToForm, emptyForm, formToMd, editorHtml, editorAction, setPath, formatText } from './editor.js';
 import {
   EVENT_TYPES, ADD_TYPES, SUBS, TRAIN, DOG_MEETING_CARD, dayKey, fmtTime, fmtDate, addDays, moscowDate, dayStats, eventRow, todaySummary, nightLine, nightFor, plural, mondayOf, dayTitle,
@@ -100,6 +100,7 @@ const S = {
   store: { mode: 'local', status: 'loading' },
   day: startDay(),
   edit: { trainings: false },
+  extraSaving: '',
   notes: null,        // вкладка «Каналы»: заметки из Telegram-каналов (только чтение)
   notesFilter: { q: '', p: false, c: false, now: false, future: false, sci: false, exp: false }, // «Практика»: свои советы / каналы и фильтры заметок
   searchQ: '',        // поиск (лупа в шапке): ваши записи, советы, тренировки и игры
@@ -663,9 +664,9 @@ function evMenuSheet() {
     <div class="form-actions"><button type="button" class="btn" data-action="sheet-close">Отмена</button></div></div>`, null);
 }
 
-// Цель на день: у тренировки — поле «Повторов в день» в карточке (по умолчанию 5), у игры — число в списке
+// В запланированном подходе используется цель из плана, в ручной тренировке — из карточки.
 function targetOf(item) {
-  if (item.days) return item.target;
+  if (item.days || item.extra) return item.target;
   const { tab, card } = cardByRef(item.card);
   return tab === 'k' && card ? (card.reps || MIN_REPS) : item.target;
 }
@@ -717,6 +718,8 @@ function todayItems(plan = currentPlan()) {
     ...week.filter((f) => f.days?.includes(index)), ...legacy.slice(start, start + Math.min(2, batch)),
     ...plan.focus.filter((f) => f.day === S.day),
   ];
+  const extra = S.checks[DAY_EXTRA_CHECK]?.card;
+  if (extra && cardByRef(extra).card) today.push({ card: extra, extra: true, day: S.day, target: 1 });
   return today.filter((item, i) => today.findIndex((f) => f.card === item.card) === i);
 }
 
@@ -753,16 +756,15 @@ function trainingsHtml(title = '') {
       return `<li class="item tr tr-tile${done ? ' done' : ''}">
         <div class="tr-tile-top">
           ${card ? `<a class="item-title link" href="#/${tab}/${id}">${escapeHtml(name)}</a>` : `<span class="item-title muted">${name}</span>`}
-          ${it.day ? '<span class="chip today-only">только сегодня</span>' : ''}
+          ${it.extra ? '<span class="chip today-only">Дополнительно</span>' : it.day ? '<span class="chip today-only">только сегодня</span>' : ''}
           ${card && tab === 'k' ? `<span class="tr-step">${escapeHtml(currentStep(tab, card))}</span>` : '<span class="tr-step">Игра</span>'}
-          ${weekPlanHint(it)}
+          ${done ? '' : weekPlanHint(it)}
         </div>
         <div class="tr-tile-foot">
           ${n && can ? `<button class="tr-progress-btn tr-tile-prog" data-action="tr-reps" data-card="${it.card}" aria-label="Повторы за сегодня: ${n}. Нажмите, чтобы убрать лишний">${count}</button>`
             : `<span class="tr-tile-prog">${count}</span>`}
-          <button class="tr-tap${done ? ' on' : ''}" data-action="tr-tap" data-card="${it.card}"${can && card ? '' : ' disabled'}
-            aria-label="Отметить повтор: ${escapeHtml(name)}, сделано ${n} из ${target}">
-            ${done ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '<span class="tr-plus">+1</span>'}</button>
+          ${done ? dayDoneCheck() : `<button class="tr-tap" data-action="tr-tap" data-card="${it.card}"${can && card ? '' : ' disabled'}
+            aria-label="Отметить повтор: ${escapeHtml(name)}, сделано ${n} из ${target}"><span class="tr-plus">+1</span></button>`}
         </div></li>`;
     }
     const segs = target <= 10
@@ -808,7 +810,7 @@ function trainingsHtml(title = '') {
       ${upcoming[0].summary ? `<p>${escapeHtml(upcoming[0].summary)}</p>` : ''}${schedule(upcoming)}</details>` : ''}
     ${edit ? '' : '<h3>Занятия на сегодня</h3>'}
     <ul class="list${edit ? '' : ' tr-tiles'}">${items || emptyArt(chosen ? 'Сегодня в плане свободный день.' : 'Сегодня занятий в плане нет.', 'ball', 'li')}</ul>
-    ${edit ? '' : quizPromptHtml()}
+    ${edit ? '' : dayFinishHtml(dayProgress()) + quizPromptHtml()}
     <details class="intro"><summary>Как отмечать занятия</summary><div class="prose">
       <p>Нажмите «+1», когда сделали повтор. Для игры один подход может означать одну короткую игру. Чтобы убрать лишнюю отметку, нажмите на счёт. Счёт начинается заново с новым днём.</p></div></details>
   </section>`;
@@ -1014,7 +1016,9 @@ function weekPickSheet() {
 }
 
 function ideasHtml() {
-  if (weekChosen() || !canWrite() || !S.catalogs.k || !S.catalogs.g) return '';
+  if (weekChosen() || !canWrite() || !S.catalogs.k || !S.catalogs.g || S.checks[DAY_EXTRA_CHECK]) return '';
+  const { items, finished } = dayProgress();
+  if (items.length && items.length === finished) return '';
   const plan = currentPlan();
   const refs = new Set(visibleWeekItems(plan).map((f) => f.card));
   const all = (tab) => S.catalogs[tab].groups.flatMap((g) => g.cards);
@@ -1058,6 +1062,65 @@ function dayProgress() {
   return { items, counts, total, done, finished };
 }
 
+const EXTRA_TRAININGS = [
+  ['k/spokoystvie-na-lezhanke', 'Когда Батон сам устроится на лежанке, тихо поощрите спокойствие.'],
+  ['k/bup', 'В спокойном месте предложите один раз коснуться носом ладони.'],
+  ['k/ischi', 'Предложите один короткий поиск нескольких кусочков корма дома.'],
+  ['k/spokoynoe-nablyudenie-za-bytovymi-delami', 'Займитесь простым бытовым делом и тихо отметьте, если Батон спокойно наблюдает.'],
+  ['k/pooschrenie-samostoyatelnogo-otdyha', 'Если Батон сам лёг и расслабился, тихо похвалите его, если внимание не мешает отдыху.'],
+];
+
+function dayExtraOffer({ items, counts, finished }) {
+  if (!canWrite() || !items.length || items.length > 3 || finished !== items.length || S.checks[DAY_EXTRA_CHECK]) return null;
+  let fallback = null;
+  for (const [ref, hint] of EXTRA_TRAININGS) {
+    if (counts[ref] || items.some((item) => item.card === ref)) continue;
+    const { card } = cardByRef(ref);
+    if (!card) continue;
+    const offer = { ref, card, hint };
+    const progress = cardProgress('k', card);
+    if (progress.mastered || progress.done > 0) return offer;
+    fallback ||= offer;
+  }
+  return fallback;
+}
+
+function dayFinishHtml(progress) {
+  if (!progress.items.length || progress.finished !== progress.items.length) return '';
+  const offer = dayExtraOffer(progress);
+  if (!offer) return `<aside class="day-finish celebration" role="status">
+    <strong>Все тренировки на сегодня выполнены! <span aria-hidden="true">🐾</span></strong>
+    <p>${escapeHtml(DOG())} молодец. Теперь можно свернуться калачиком и отдохнуть. <span aria-hidden="true">🐶💛</span></p>
+  </aside>`;
+  const disabled = S.extraSaving === S.day ? ' disabled' : '';
+  return `<aside class="day-finish">
+    <strong>Основной план выполнен! <span aria-hidden="true">🐾</span></strong>
+    <p><a class="text-link" href="#/${offer.ref}">${escapeHtml(offer.card.name)}</a> · один лёгкий подход</p>
+    <p>${escapeHtml(offer.hint)}</p>
+    <p class="muted small">Чтобы не перегружать Батона, добавляйте подход, только если он бодр и сам готов.</p>
+    <div class="day-finish-actions">
+      <button class="btn small primary" type="button" data-action="day-extra-choose" data-card="${offer.ref}"${disabled}>Добавить</button>
+      <button class="btn small" type="button" data-action="day-extra-choose"${disabled}>Хватит на сегодня</button>
+    </div>
+  </aside>`;
+}
+
+async function chooseDayExtra(card) {
+  const day = S.day;
+  const offer = dayExtraOffer(dayProgress());
+  if (!offer || (card && offer.ref !== card) || S.extraSaving === day) return;
+  S.extraSaving = day;
+  render();
+  try {
+    await store.chooseDayExtra(card);
+  } catch {
+    toast('Не удалось сохранить выбор. Проверьте подключение и попробуйте ещё раз.');
+  } finally {
+    if (S.extraSaving === day) S.extraSaving = '';
+    render();
+  }
+}
+
 function greeting() {
   const h = moscowHour();
   if (h < 5) return 'Доброй ночи';
@@ -1095,6 +1158,8 @@ function heroHtml() {
   </section>`;
 }
 
+const dayDoneCheck = () => '<span class="day-done-check" role="img" aria-label="Выполнено">✓</span>';
+
 // План на сегодня с быстрыми отметками и переходом в полное расписание.
 function homeTrainingsHtml() {
   if (S.today && (S.today.raw || S.today.error)) return '';
@@ -1105,15 +1170,16 @@ function homeTrainingsHtml() {
     const n = p.counts[it.card] || 0;
     const target = targetOf(it);
     const name = card ? card.name : 'Карточка не найдена';
-    return `<li class="mini-row${n >= target ? ' done' : ''}">
+    const done = n >= target;
+    return `<li class="mini-row${done ? ' done' : ''}">
       <div class="mini-week-card">
-        <span class="muted small">${tab === 'g' ? 'Игра' : 'Тренировка'}${it.day ? ' · только сегодня' : ''}</span>
+        <span class="muted small">${tab === 'g' ? 'Игра' : 'Тренировка'}${it.extra ? ' · дополнительно' : it.day ? ' · только сегодня' : ''}</span>
         ${card ? `<a class="mini-name" href="#/${tab}/${id}">${escapeHtml(name)}</a>` : `<span class="mini-name muted">${name}</span>`}
-        ${weekPlanHint(it)}
+        ${done ? '' : weekPlanHint(it)}
       </div>
       ${n && can ? `<button class="mini-count" data-action="tr-reps" data-card="${it.card}" aria-label="Подходы за сегодня: ${n}. Нажмите, чтобы убрать лишний">${n} из ${target}</button>`
         : `<span class="mini-count">${n} из ${target}</span>`}
-      <button class="mini-tap" data-action="tr-tap" data-card="${it.card}"${can && card ? '' : ' disabled'} aria-label="Отметить подход: ${escapeHtml(name)}">+1</button>
+      ${done ? dayDoneCheck() : `<button class="mini-tap" data-action="tr-tap" data-card="${it.card}"${can && card ? '' : ' disabled'} aria-label="Отметить подход: ${escapeHtml(name)}">+1</button>`}
     </li>`;
   }).join('');
   const chosen = weekChosen();
@@ -1123,8 +1189,9 @@ function homeTrainingsHtml() {
   return `<section class="card home-week">
     <div class="card-head"><h2>План на сегодня</h2><a class="text-link" href="#/k">Весь план ›</a></div>
     ${body}
+    ${dayFinishHtml(p)}
     ${quizPromptHtml()}
-    <div class="week-tools">${plannerButton('btn small primary')}</div>
+    ${!chosen && !upcoming.length ? `<div class="week-tools">${plannerButton('btn small primary')}</div>` : ''}
     ${upcoming.length ? `<p class="muted small">Следующая неделя уже запланирована · ${upcoming.length} карточек.</p>`
        : !chosen ? '<p class="muted small">Расскажите, как прошла неделя. Gemini предложит 3–5 тренировок и игр.</p>' : ''}
   </section>`;
@@ -5134,12 +5201,12 @@ function pastTime(hm, type) {
   return { at, day: eventDayFor(at, type) };
 }
 
-function saveTrain(ref, allDone = false) {
+function saveTrain(ref, completed = '') {
   const at = new Date();
   const n = (todayTrains()[ref] || 0) + 1; // считаем до записи: хранилище может обновить журнал сразу
   const id = store.addEvent({ type: 'train', card: ref, at, day: S.day });
   const it = todayItems().find((f) => f.card === ref);
-  toast(allDone ? 'План на сегодня выполнен! 🐾' : `${TRAIN.label}: ${cardName(ref)}${it ? ` — ${Math.min(n, 99)} из ${targetOf(it)}` : ''}`, {
+  toast(completed || `${TRAIN.label}: ${cardName(ref)}${it ? ` — ${Math.min(n, 99)} из ${targetOf(it)}` : ''}`, {
     label: 'Отменить', onClick: () => { if (id) store.deleteEvent(id); },
   });
 }
@@ -5430,13 +5497,19 @@ const actions = {
     const p = dayProgress();
     const it = p.items.find((f) => f.card === ref);
     const n = (p.counts[ref] || 0) + 1;
+    if (it && n > targetOf(it)) return;
     const rect = el.getBoundingClientRect();
     // Эта тренировка добралась до цели — и, может быть, последняя на сегодня
     const finished = !!it && n === targetOf(it);
     const allDone = finished && p.items.every((f) => f === it || (p.counts[f.card] || 0) >= targetOf(f));
     haptic(finished ? [12, 60, 18] : 10);
     pawStamp(rect);
-    saveTrain(ref, allDone);
+    let completed = '';
+    if (allDone) {
+      const offer = dayExtraOffer({ ...p, finished: p.items.length });
+      completed = offer ? 'Основной план выполнен! 🐾' : 'План на сегодня выполнен! 🐾';
+    }
+    saveTrain(ref, completed);
     if (finished) pawBurst(rect, allDone ? 18 : 9);
   },
   'tr-target': (el) => {
@@ -5468,6 +5541,7 @@ const actions = {
     if (confirm(`Убрать «${name}» ${where}?`)) savePlan((p) => { p.focus = p.focus.filter((x) => x.id !== it.id); });
   },
   'week-pick': () => weekPickSheet(),
+  'day-extra-choose': (el) => chooseDayExtra(el.dataset.card || ''),
   'tr-reps': (el) => repsSheet(el.dataset.card),
   'tr-rep-del': (el) => {
     store.deleteEvent(el.dataset.id);
