@@ -808,6 +808,7 @@ function trainingsHtml(title = '') {
       ${upcoming[0].summary ? `<p>${escapeHtml(upcoming[0].summary)}</p>` : ''}${schedule(upcoming)}</details>` : ''}
     ${edit ? '' : '<h3>Занятия на сегодня</h3>'}
     <ul class="list${edit ? '' : ' tr-tiles'}">${items || emptyArt(chosen ? 'Сегодня в плане свободный день.' : 'Сегодня занятий в плане нет.', 'ball', 'li')}</ul>
+    ${edit ? '' : quizPromptHtml()}
     <details class="intro"><summary>Как отмечать занятия</summary><div class="prose">
       <p>Нажмите «+1», когда сделали повтор. Для игры один подход может означать одну короткую игру. Чтобы убрать лишнюю отметку, нажмите на счёт. Счёт начинается заново с новым днём.</p></div></details>
   </section>`;
@@ -1122,6 +1123,7 @@ function homeTrainingsHtml() {
   return `<section class="card home-week">
     <div class="card-head"><h2>План на сегодня</h2><a class="text-link" href="#/k">Весь план ›</a></div>
     ${body}
+    ${quizPromptHtml()}
     <div class="week-tools">${plannerButton('btn small primary')}</div>
     ${upcoming.length ? `<p class="muted small">Следующая неделя уже запланирована · ${upcoming.length} карточек.</p>`
        : !chosen ? '<p class="muted small">Расскажите, как прошла неделя. Gemini предложит 3–5 тренировок и игр.</p>' : ''}
@@ -1194,6 +1196,7 @@ function renderHome() {
     ${weekCardHtml()}
     ${gameInviteHtml()}
     ${homeJournalHtml()}
+    ${weekActivityHtml() || weekActivityHtml(true)}
     ${factHtml()}
     ${homeHealthHtml()}`;
 }
@@ -1942,6 +1945,7 @@ function gameResultHtml(me, others, rec, today) {
       ${due.length ? `<a class="btn primary wide" href="#/game/repeat">Повторить ошибки (${due.length})</a>` : ''}
       <a class="btn wide" href="#/game">К игре</a>
     </section>
+    ${practicePromptHtml(today)}
     <section class="card"><div class="card-head"><h2>Ответы</h2></div>${waiting}<ol class="game-review">${rows}</ol></section>`;
 }
 
@@ -2039,8 +2043,69 @@ function maybeShowNews() {
   setTimeout(() => { if (sheet.hidden && route().page === 'today') newsSheet(); else S.newsShown = false; }, 700);
 }
 
+// Подсказка остаётся в своём разделе до открытия или пропуска. Пропуски хранятся на этом телефоне отдельно для каждого профиля.
+const activityUser = () => S.store.user?.uid || 'local';
+const promptKey = (kind) => `bt.activityPrompt.${activityUser()}.${kind}`;
+const promptClosed = (kind) => lsGet(promptKey(kind)) === gameDay();
+
+function trainedByMeToday() {
+  const uid = activityUser();
+  return S.events.some((e) => e.uid === uid && e.type === 'train' && e.card?.startsWith('k/'));
+}
+
+function activityPromptHtml(kind, title, text, label, href) {
+  return `<aside class="activity-prompt" aria-label="${escapeHtml(title)}">
+    <strong>${escapeHtml(title)}</strong>
+    ${text ? `<p>${escapeHtml(text)}</p>` : ''}
+    <div class="activity-prompt-actions">
+      <a class="btn small primary" href="${escapeHtml(href)}" data-action="activity-prompt" data-kind="${kind}">${escapeHtml(label)}</a>
+      <button class="btn small" type="button" data-action="activity-prompt" data-kind="${kind}">Пропустить сегодня</button>
+    </div>
+  </aside>`;
+}
+
+function quizPromptHtml() {
+  const today = gameDay();
+  if (!canWrite() || !S.gameLoaded || !S.questions?.qs?.length || promptClosed('quiz') ||
+      today !== S.day || !trainedByMeToday()) return '';
+  const rec = gamePlayers().me.days[today];
+  if (finished(rec)) return '';
+  const started = answered(rec) > 0;
+  return activityPromptHtml('quiz', 'Тренировка записана 🐾', started ? 'Продолжить разминку дня?' : 'Пройти разминку дня?',
+    started ? 'Продолжить' : 'Играть', '#/game/play');
+}
+
+function shortPracticeStep(tab, card) {
+  const steps = card.blocks.filter((b) => b.kind === 'steps' || b.kind === 'how')
+    .flatMap((b) => b.content.filter((part) => part.type === 'list').flatMap((part) => part.items));
+  const known = tab === 'k' && steps.find((step) => getMark(stepId(tab, card, stepKeyFor(step.text))));
+  const text = (known || steps[0])?.text
+    .replace(/\s*\*\*Дальше, когда:\*\*.*$/iu, '').replace(/\*\*/g, '').replace(/^\s*\d+\.\s*/, '').trim();
+  return text?.length <= 180 ? text : '';
+}
+
+function practicePromptHtml(today) {
+  if (!canWrite() || today !== S.day || promptClosed('practice') || trainedByMeToday()) return '';
+  const uid = activityUser();
+  if (S.events.some((e) => e.uid === uid && e.type === 'train' && e.card?.startsWith('g/'))) return '';
+  const counts = todayTrains();
+  const week = mondayOf(today);
+  const pending = todayItems().filter((item) => (item.week === week || item.day === today) &&
+    (counts[item.card] || 0) < targetOf(item)).map((item) => cardByRef(item.card)).filter((item) => item.card);
+  const choice = pending.find(({ tab }) => tab === 'g') || pending.find(({ tab, card }) => {
+    const progress = cardProgress(tab, card);
+    return progress.mastered || progress.done > 0;
+  });
+  if (!choice) return '';
+  const { tab, id, card } = choice;
+  const task = tab === 'g' ? 'Один раунд' : 'Один знакомый шаг';
+  const step = shortPracticeStep(tab, card) || 'Откройте карточку, чтобы посмотреть инструкцию.';
+  return activityPromptHtml('practice', 'Есть минутка для Батона?', `${card.name}. ${task}. ${step}`, 'Открыть карточку', `#/${tab}/${id}`);
+}
+
 function gameInviteHtml() {
-  if (!canWrite() || !S.gameLoaded || !S.questions || S.questions.error || lsGet('bt.gameInvite') === 'off') return '';
+  if (!canWrite() || !S.gameLoaded || !S.questions || S.questions.error || lsGet('bt.gameInvite') === 'off' ||
+      promptClosed('quiz') || trainedByMeToday()) return '';
   const { me, others } = gamePlayers();
   if (Object.keys(me.days || {}).length) return '';
   const rival = others.find((p) => Object.keys(p.days || {}).length);
@@ -2071,6 +2136,40 @@ const isSunday = (key) => new Date(`${key}T00:00:00Z`).getUTCDay() === 0;
 const lastSunday = (key) => addDays(key, -new Date(`${key}T00:00:00Z`).getUTCDay());
 const weekOf = (day) => S.weeks.find((w) => w.id === day);
 const weightOn = (day) => { const g = S.growth.find((x) => x.date === day && x.weight); return g ? g.weight : 0; };
+
+function weekActivityHtml(previous = false) {
+  if (!canWrite()) return '';
+  const week = addDays(mondayOf(S.day), previous ? -7 : 0);
+  const end = previous ? addDays(week, 6) : S.day;
+  const inWeek = (day) => day >= week && day <= end;
+  const events = new Map([...S.recent, ...S.events].filter((e) => inWeek(e.day)).map((e) => [e.id, e]));
+  let training = 0;
+  let games = 0;
+  let meetings = 0;
+  let care = 0;
+  for (const e of events.values()) {
+    if (e.type === 'train') {
+      if (e.card?.startsWith('k/')) training++;
+      if (e.card?.startsWith('g/')) games++;
+    }
+    if (e.type === 'note' && e.card === DOG_MEETING_CARD) meetings++;
+    if (['meal', 'toilet', 'accident'].includes(e.type)) care++;
+  }
+  const warmups = S.gameLoaded
+    ? gamePlayers().all.reduce((total, player) => total + playedDays(player).filter(inWeek).length, 0)
+    : 0;
+  const stats = [
+    [training, 'Подходы к тренировкам'], [games, 'Отметки об играх с Батоном'],
+    [meetings, 'Наблюдения за встречами'], [care, 'Записи о еде и туалете'], [warmups, 'Пройденные разминки'],
+  ].filter(([count]) => count > 0);
+  if (!stats.length) return '';
+  return `<section class="card shared-week">
+    <div class="card-head"><h2>${previous ? 'Вместе за прошлую неделю' : 'Вместе за неделю'}</h2></div>
+    <p class="muted small">${weekRange(week)}</p>
+    <dl class="shared-week-stats">${stats.map(([count, label]) => `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
+    ${route().page === 'today' ? '<a class="text-link" href="#/weeks">Итоги недели ›</a>' : ''}
+  </section>`;
+}
 
 function weekSummaryHtml(w, day) {
   const yes = WEEK_QS.filter(([k]) => w[k]).length;
@@ -2148,6 +2247,8 @@ function renderWeeks() {
   const sun = lastSunday(S.day);
   return `${back}${pageHead({ eyebrow: 'По воскресеньям', title: 'Неделя Батончика', sub: 'Что было радостного, выбирал ли он сам, хватало ли сна — и как меняются вес, фигура и здоровье.' })}
     ${canWrite() ? `<button class="btn${weekOf(sun) ? '' : ' primary'} wide" data-action="week-edit" data-day="${sun}">${weekOf(sun) ? 'Изменить' : 'Заполнить'} за ${dayTitle(sun, { day: 'numeric', month: 'long' })}</button>` : ''}
+    ${weekActivityHtml()}
+    ${weekActivityHtml(true)}
     ${pts.length ? `<section class="growth-card weeks-weight"><p class="eyebrow">Вес</p>
       <div class="growth-now"><strong>${fmtNum(pts[pts.length - 1].value)}<small>кг</small></strong><span>${escapeHtml(deltaText(pts, 'кг'))}</span></div>
       <figure class="growth-chart">${lineChartSvg(pts, { unit: 'кг' })}</figure></section>` : ''}
@@ -5517,6 +5618,11 @@ const actions = {
   },
   'game-pick': (el) => gamePick(+el.dataset.k),
   'game-invite-off': () => { lsSet('bt.gameInvite', 'off'); render(); },
+  'activity-prompt': (el) => {
+    lsSet(promptKey(el.dataset.kind), gameDay());
+    if (el.hash) location.hash = el.hash;
+    else render();
+  },
   'game-next': () => gameNext(),
   'vet-edit': () => vetSheet(),
   'fill-edit': (el) => fillSheet(el.dataset.card, el.dataset.n),

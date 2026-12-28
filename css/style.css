@@ -1880,3 +1880,18 @@ button.choice.on { background: var(--accent-soft); border-color: var(--accent); 
 }
 .meeting-note span { white-space: pre-line; font-size: .9rem; }
 button.meeting-note { cursor: pointer; }
+
+/* Небольшие подсказки после занятия и разминки, общий итог недели. */
+.activity-prompt {
+  margin: 12px 0; padding: 14px; border-radius: 14px; border: 1px solid var(--border);
+  background: var(--surface-2); overflow-wrap: anywhere;
+}
+.activity-prompt p { margin: 4px 0 0; color: var(--muted); }
+.activity-prompt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.shared-week .card-head + p { margin: 4px 0 10px; }
+.shared-week-stats { margin: 8px 0; }
+.shared-week-stats > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px;
+  padding: 6px 0; border-top: 1px solid var(--line);
+}
+.shared-week-stats dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
