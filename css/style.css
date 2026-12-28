@@ -1895,3 +1895,18 @@ button.meeting-note { cursor: pointer; }
   padding: 6px 0; border-top: 1px solid var(--line);
 }
 .shared-week-stats dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Завершение плана на сегодня */
+.mini-row.done .mini-name, .tr-tile.done .item-title { text-decoration: line-through; }
+.day-done-check {
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
+  color: var(--ok); background: var(--ok-soft); font-weight: 800; font-size: 20px;
+}
+.tr-tile .day-done-check { width: 48px; height: 48px; }
+.day-finish {
+  margin: 12px 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface-2); overflow-wrap: anywhere;
+}
+.day-finish.celebration { background: var(--ok-soft); }
+.day-finish p { margin: 5px 0 0; }
+.day-finish-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

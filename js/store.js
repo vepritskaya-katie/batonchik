@@ -3,6 +3,7 @@
 // Если нет — всё хранится только на этом телефоне (localStorage), чтобы приложением можно было пользоваться сразу.
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.19.0/';
+export const DAY_EXTRA_CHECK = 'daily_extra';
 
 export function isConfigured(config) {
   return !!(config && typeof config.apiKey === 'string' && config.apiKey && !/ВСТАВЬТЕ/i.test(config.apiKey));
@@ -122,6 +123,14 @@ function localStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onPet 
       if (on) all[key] = mark(); else delete all[key];
       write('bt.day.' + day, all);
       onDay(revive(all));
+    },
+    async chooseDayExtra(card) {
+      const storageKey = 'bt.day.' + day;
+      const checks = read(storageKey, {});
+      if (checks[DAY_EXTRA_CHECK]) return;
+      checks[DAY_EXTRA_CHECK] = { ...mark(), card };
+      write(storageKey, checks);
+      onDay(revive(checks));
     },
     setMark(id, on) {
       const all = read('bt.marks', {});
@@ -321,6 +330,9 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
   const fail = (err) => onError && onError(explain(err));
   const toDate = (v) => (v && v.toDate ? v.toDate() : null);
   const toMark = (v) => ({ uid: v.uid, name: v.name || '', at: toDate(v.at) });
+  const toChecks = (checks) => Object.fromEntries(Object.entries(checks).map(([key, value]) => [
+    key, key === DAY_EXTRA_CHECK ? { ...toMark(value), card: value.card || '' } : toMark(value),
+  ]));
   const toEvent = (d) => {
     const v = d.data({ serverTimestamps: 'estimate' });
     return {
@@ -343,7 +355,7 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
     const { doc, collection, query, where, onSnapshot } = fb.fs;
     dayUnsubs.push(onSnapshot(doc(db, 'days', day), (snap) => {
       const checks = (snap.data({ serverTimestamps: 'estimate' }) || {}).checks || {};
-      onDay(Object.fromEntries(Object.entries(checks).map(([k, v]) => [k, toMark(v)])));
+      onDay(toChecks(checks));
     }, fail));
     dayUnsubs.push(onSnapshot(query(collection(db, 'events'), where('day', '==', day)), (snap) => {
       onEvents(snap.docs.map(toEvent));
@@ -550,6 +562,19 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
       setDoc(doc(db, 'days', day), { checks: { [key]: value } }, { merge: true }).catch(fail);
     },
 
+    async chooseDayExtra(card) {
+      if (!ready() || !day) return;
+      const { doc, runTransaction, serverTimestamp } = fb.fs;
+      const ref = doc(db, 'days', day);
+      const { uid, name } = state.user;
+      // Решение на день общее. Второй телефон увидит уже сохранённое решение.
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.data()?.checks?.[DAY_EXTRA_CHECK]) return;
+        tx.set(ref, { checks: { [DAY_EXTRA_CHECK]: { card, uid, name, at: serverTimestamp() } } }, { merge: true });
+      });
+    },
+
     setMark(id, on) {
       if (!ready()) return;
       const { doc, setDoc, deleteDoc, serverTimestamp } = fb.fs;
@@ -647,7 +672,7 @@ function firebaseStore({ onState, onPlan, onDay, onMarks, onEvents, onCards, onE
       const days = {};
       dd.forEach((d) => {
         const checks = (d.data({ serverTimestamps: 'estimate' }) || {}).checks || {};
-        days[d.id] = Object.fromEntries(Object.entries(checks).map(([k, v]) => [k, toMark(v)]));
+        days[d.id] = toChecks(checks);
       });
       return { events: ev.docs.map(toEvent), days };
     },
