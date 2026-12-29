@@ -225,7 +225,9 @@ function renderSteps(b, opts, depth) {
         <svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="step-body">${inner}</div></details></li>`;
     }
-    return `<li class="step"><span class="num">${num}</span><div class="step-body">
+    const current = opts.stepCurrent?.(it);
+    return `<li class="step${current ? ' step-current' : ''}"><span class="num">${num}</span><div class="step-body">
+      ${current ? '<p class="step-current-label">Следующий шаг</p>' : ''}
       ${inner}</div></li>`;
   }).join('');
   return `<ol class="steps">${items}</ol>`;

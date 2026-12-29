@@ -649,12 +649,21 @@ function journalHtml() {
   </section>`;
 }
 
+const HOME_EVENT_ICONS = {
+  toilet: '<path d="M12 15v6m-3 0h6M8 16a4 4 0 0 1-3.1-6.5 5.1 5.1 0 0 1 10-1.9 4.2 4.2 0 1 1 .5 8.4H8Z"/>',
+  accident: '<path d="M12 3.5c2.4 3.6 6 6.7 6 10.1a6 6 0 0 1-12 0c0-3.4 3.6-6.5 6-10.1Z"/>',
+  meal: DOODLES.bowl,
+  wake: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4"/>',
+  bed: '<path d="M20 14.2a8.2 8.2 0 0 1-10.2-10.3A8.3 8.3 0 1 0 20 14.2Z"/>',
+  note: '<path d="m5 19 3.8-.9L19 7.9 16.1 5 5.9 15.2 5 19Zm9.7-12.6 2.9 2.9M14 19h5"/>',
+};
+
 // Строка значков быстрых записей (на главной): одно нажатие — как кнопки журнала
 function evIconsHtml() {
   const can = canWrite();
   return `<div class="ev-icons">${ADD_TYPES.map(([type, t]) =>
     `<button class="ev-icon-btn" data-action="ev-add" data-type="${type}"${can ? '' : ' disabled'} aria-label="${t.label}">
-      <span class="ev-icon" aria-hidden="true">${t.icon}</span><span>${t.short}</span></button>`).join('')}</div>`;
+      <span class="ev-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${HOME_EVENT_ICONS[type]}</svg></span><span>${t.short}</span></button>`).join('')}</div>`;
 }
 
 // «+» вверху главной и «Дня»: выбор, что записать
@@ -1135,26 +1144,16 @@ function profilePhotoHtml() {
   return `<img src="${escapeHtml(S.photo)}" alt="${escapeHtml(DOG())}" style="${photoCropStyle(S.photoCrop)}">`;
 }
 
-// Фото Батончика и прогресс дня
-function heroHtml() {
-  const p = dayProgress();
-  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+// Обложка главной использует то же фото и рамку, что и редактор.
+function homeCoverHtml() {
   const age = ageText(S.pet && S.pet.birth, S.day);
-  const headline = !p.items.length ? (weekChosen() ? 'Свободный день' : 'Новый день')
-    : p.finished === p.items.length ? 'План на сегодня выполнен!' : `Занятия сегодня · ${p.finished} из ${p.items.length}`;
-  return `<section class="hero${S.photo ? '' : ' no-photo'}">
-    <div class="hero-head">
-      <span class="hero-pill"><i></i>${escapeHtml(DOG())}${age ? ` · ${age}` : ''}</span>
-      ${canWrite() ? `<button type="button" class="hero-photo-btn" data-action="photo-pick">${S.photo ? 'Изменить фото' : 'Добавить фото'}</button>` : ''}
-    </div>
-    ${S.photo ? `<div class="photo-frame hero-media">${profilePhotoHtml()}</div>` : ''}
-    <div class="hero-copy">
-      <h2>${headline}</h2>
-      ${p.total ? `<p>Подходы · ${p.done} из ${p.total}</p>
-      <div class="hero-meta"><span>Прогресс дня</span><strong>${pct}%</strong></div>
-      <div class="hero-trackwrap"><div class="hero-track" role="img" aria-label="Прогресс дня ${pct}%"><span style="width:${pct}%"></span></div>
-        <span class="hero-paw" style="left:${pct}%">${pawIcon()}</span></div>` : ''}
-    </div>
+  const editPhoto = S.photo ? 'Изменить фото' : 'Добавить фото';
+  const camera = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3v12H4Z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+  return `<section class="home-cover${S.photo ? '' : ' no-photo'}" aria-label="Фото питомца">
+    ${S.photo ? `<div class="photo-frame home-cover-photo">${profilePhotoHtml()}</div>`
+      : '<img class="home-cover-avatar" src="icons/icon-192.png" width="64" height="64" alt="">'}
+    <span class="home-cover-caption">${escapeHtml(DOG())}${age ? ` · ${age}` : ''}</span>
+    ${canWrite() ? `<button type="button" class="home-cover-edit${S.photo ? ' icon-only' : ''}" data-action="photo-pick" aria-label="${editPhoto}">${S.photo ? camera : editPhoto}</button>` : ''}
   </section>`;
 }
 
@@ -1186,9 +1185,16 @@ function homeTrainingsHtml() {
   const upcoming = nextPlanRows();
   const body = list ? `<ul class="mini-list">${list}</ul>`
     : `<p class="muted">${chosen ? 'Сегодня в плане свободный день.' : 'На сегодня нет запланированных занятий.'}</p>`;
+  const progress = p.items.length ? `<span class="home-plan-count" role="img" aria-label="Выполнено ${p.finished} из ${p.items.length}">
+    <span class="home-plan-ring" aria-hidden="true" style="--progress: ${100 * p.finished / p.items.length}%"></span>
+    ${p.finished} из ${p.items.length}</span>` : '';
   return `<section class="card home-week">
-    <div class="card-head"><h2>План на сегодня</h2><a class="text-link" href="#/k">Весь план ›</a></div>
+    <div class="card-head"><h2>План на сегодня</h2>${progress}</div>
     ${body}
+    <div class="home-plan-foot">
+      ${p.total ? `<span class="muted small">Подходы · ${p.done} из ${p.total}</span>` : ''}
+      <a class="text-link" href="#/k">Весь план ›</a>
+    </div>
     ${dayFinishHtml(p)}
     ${quizPromptHtml()}
     ${!chosen && !upcoming.length ? `<div class="week-tools">${plannerButton('btn small primary')}</div>` : ''}
@@ -1231,7 +1237,7 @@ function homeJournalHtml() {
   const hint = toiletHint(toiletRhythm(all), all, S.day);
   const hintDue = hint && hint.due <= new Date();
   const cell = (label, value) => `<div class="since-cell"><span>${label}</span><strong${value.at ? ` data-since="${new Date(value.at).toISOString()}"` : ''}>${value.text}</strong></div>`;
-  return `<section class="card">
+  return `<section class="card home-journal">
     <div class="card-head"><h2>Журнал</h2><a class="text-link" href="#/day">Весь день ›</a></div>
     ${evIconsHtml()}
     <div class="since">
@@ -1256,16 +1262,17 @@ function homeHealthHtml() {
 }
 
 function renderHome() {
-  return `${pageHead({ eyebrow: cap(dayTitle(S.day)), title: greeting(), h1Class: 'greet' })}
+  return `<div class="home-layout">
+    ${pageHead({ eyebrow: cap(dayTitle(S.day)), title: greeting(), h1Class: 'greet' })}
     ${statusBanner()}
-    ${heroHtml()}
+    ${homeCoverHtml()}
     ${homeTrainingsHtml()}
     ${weekCardHtml()}
     ${gameInviteHtml()}
     ${homeJournalHtml()}
     ${weekActivityHtml() || weekActivityHtml(true)}
     ${factHtml()}
-    ${homeHealthHtml()}`;
+    ${homeHealthHtml()}</div>`;
 }
 
 // ---------- День ----------
@@ -3165,7 +3172,7 @@ function meetingNotesList(notes, editable) {
 
 function meetingDiaryHtml() {
   const recent = meetingNotes();
-  return `<section class="blk meeting-diary">
+  return `<section class="blk meeting-diary" id="blk-nablyudeniya">
     <h2>Дневник наблюдений</h2>
     <p class="muted small">Записывайте, на какой дистанции Батон заметил собаку, как отреагировал и что помогло переключиться.</p>
     ${canWrite() ? `<div class="week-tools">
@@ -3230,6 +3237,9 @@ function renderCard(tab, id) {
   if (!card) {
     return `${back}<h1>Не найдено</h1><p class="muted">${S.catalogs[tab] ? 'Возможно, карточку переименовали в памятке.' : 'Загружаем…'}</p>`;
   }
+  const exercise = tab === 'k' || tab === 'g';
+  const p = cardProgress(tab, card);
+  const nextStep = exercise && !p.mastered ? card.steps.find((key) => !getMark(stepId(tab, card, key))) : '';
   const body = safe(() => {
     const lead = card.lead.length ? `<section class="blk blk-lead"><div class="prose">${blocksHtml(card.lead, tab, card)}</div></section>` : '';
     return lead + card.blocks.filter((b) => b.content.length && b.kind !== 'reps').map((b) => {
@@ -3238,13 +3248,14 @@ function renderCard(tab, id) {
       const opts = b.kind === 'steps' || b.kind === 'how'
         ? {
           step: (item) => markButton(stepId(tab, card, stepKeyFor(item.text))),
+          stepCurrent: (item) => nextStep === stepKeyFor(item.text),
           stepDone: (item) => { const m = getMark(stepId(tab, card, stepKeyFor(item.text))); return m ? `Освоено · ${byLine(m, true)}` : ''; },
         } : {};
       const old = b.kind === 'steps' ? oldStepsHtml(tab, card) : '';
       const anchor = b.kind === 'important' ? ' id="blk-vazhno"' : b.kind === 'steps' ? ' id="blk-shagi"' : '';
       // «Зачем и что значит» и «Понадобится» читают один раз — они свёрнуты, чтобы шаги были ближе.
       // Навык освоен («Итог» отмечен) — свёрнуты и шаги: на виду «Как поддерживать»
-      const masteredSteps = (b.kind === 'steps' || b.kind === 'how') && cardProgress(tab, card).mastered;
+      const masteredSteps = (b.kind === 'steps' || b.kind === 'how') && p.mastered;
       if (b.kind === 'why' || b.kind === 'need' || masteredSteps) {
         return `<details class="blk blk-${b.kind} blk-fold"${anchor}><summary><span class="fold-head"><h2>${inline(b.title)}</h2>${masteredSteps ? '<span class="fold-meta">навык освоен</span>' : ''}</span>${FOLD_CHEV}</summary><div class="prose">${blocksHtml(b.content, tab, card, opts)}</div>${old}</details>`;
       }
@@ -3252,25 +3263,40 @@ function renderCard(tab, id) {
     }).join('');
   }, card.title + '\n\n' + card.blocks.map((b) => b.title + '\n' + plainText(b.content)).join('\n\n'));
 
-  const p = cardProgress(tab, card);
   const picture = tab === 'k' && Object.hasOwn(TRAINING_ILLUSTRATIONS, card.id) ? TRAINING_ILLUSTRATIONS[card.id] : null;
   const illustration = picture
     ? `<img class="training-illustration" src="content/illustrations/${card.id}.${picture.extension || 'png'}" width="${picture.width || 1200}" height="${picture.height || 245}" alt="${escapeHtml(picture.alt)}">` : '';
   const prog = p.mastered ? '<p class="card-prog ok big">✓ Освоено</p>'
-    : (p.total ? `<p class="muted">Освоено шагов: ${p.done} из ${p.total}</p>` : '');
-  return `${back}
-    <div class="page-head"><h1 class="card-title">${inline(card.name)}</h1>
-      ${canWrite() ? `<a class="btn small" href="#/edit/${tab}/${card.id}">Изменить</a>` : ''}</div>
-    ${card.subtitle ? `<p class="card-sub big">${inline(card.subtitle)}</p>` : ''}
+    : (p.total ? (exercise ? `<div class="exercise-progress">
+        <p>Освоено шагов <strong>${p.done} из ${p.total}</strong></p>
+        <div class="exercise-track" aria-hidden="true"><span style="width:${100 * p.done / p.total}%"></span></div>
+      </div>` : `<p class="muted">Освоено шагов: ${p.done} из ${p.total}</p>`) : '');
+  const scheme = illustration ? `<details class="exercise-scheme">
+    <summary><span>Схема упражнения</span>${FOLD_CHEV}</summary>
     ${illustration}
+  </details>` : '';
+  const edit = canWrite() ? `<a class="btn small" href="#/edit/${tab}/${card.id}">Изменить</a>` : '';
+  const meetings = `${tab}/${card.id}` === DOG_MEETING_CARD;
+  const hasSteps = exercise && card.blocks.some((block) => block.kind === 'steps' && block.content.length);
+  const shortcuts = hasSteps || tab === 'k' ? `<div class="exercise-shortcuts">
+    ${hasSteps ? `<a class="text-link" href="#/${tab}/${card.id}/shagi">К шагам ›</a>` : ''}
+    ${tab === 'k' ? `<a class="text-link" href="#/k/${card.id}/mesta">Где получается ›</a>` : ''}
+    ${meetings ? `<a class="text-link" href="#/k/${card.id}/nablyudeniya">Наблюдения ›</a>` : ''}
+  </div>` : '';
+  return `${exercise ? `<article class="exercise-layout"><div class="exercise-nav">${back}${edit}</div>` : back}
+    <div class="page-head"><h1 class="card-title">${inline(card.name)}</h1>${exercise ? '' : edit}</div>
+    ${card.subtitle ? `<p class="card-sub big">${inline(card.subtitle)}</p>` : ''}
     ${`${tab}/${card.id}` === AL.ALONE_CARD ? '<a class="btn primary card-diary" href="#/alone">🏠 Учимся оставаться дома</a>' : ''}
     ${tab === 'k' ? `<p class="reps-line">🎯 Повторов в день: <b>${card.reps || MIN_REPS}</b>${canWrite() ? ` <a href="#/edit/k/${card.id}">изменить</a>` : ''}</p>` : ''}
     ${prog}
-    ${tab === 'k' ? placesHtml(tab, card) : ''}
-    ${`${tab}/${card.id}` === DOG_MEETING_CARD ? meetingDiaryHtml() : ''}
+    ${shortcuts}
+    ${scheme}
     ${card.steps.length || card.hasResult ? statusBanner() : ''}
     ${body}
-    ${tab === 't' ? readToggle(readKey('tip', card.id), 'прочитанным') : ''}`;
+    ${tab === 'k' ? placesHtml(tab, card) : ''}
+    ${meetings ? meetingDiaryHtml() : ''}
+    ${tab === 't' ? readToggle(readKey('tip', card.id), 'прочитанным') : ''}
+    ${exercise ? '</article>' : ''}`;
 }
 
 // Блок «Итог»: одна галочка «Освоено» — большая кнопка на всю карточку, несколько — общие галочки
@@ -4091,7 +4117,7 @@ function careSheet(id) {
 const placeId = (tab, card, p) => `lvl_${tab}_${card.id}_${p}`;
 function placesHtml(tab, card) {
   const places = trainingPlaces(card.id);
-  return `<section class="places">
+  return `<section class="places" id="blk-mesta">
     <p class="places-title">Где уже получается</p>
     <div class="places-row" style="--places-count: ${places.length}">${places.map(([p, icon, label]) => {
       const on = !!getMark(placeId(tab, card, p));

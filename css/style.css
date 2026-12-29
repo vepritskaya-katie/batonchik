@@ -733,19 +733,10 @@ h2.with-doodle .doodle { width: 24px; height: 24px; }
 .empty-art { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 12px; text-align: center; list-style: none; }
 .empty-art .doodle { width: 46px; height: 46px; stroke-width: 1.4; opacity: .6; }
 
-/* ---------- Красный мрамор: окрас Батончика (рисунок img/merle*.svg) ---------- */
-/* Приветствие на главной — буквами в мраморе Батончика */
-.page-head h1.greet {
-  color: #6e3423; background: #73382a url(../img/merle.svg) 0 35% / 150px auto;
-  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-}
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .page-head h1.greet { background: none; -webkit-text-fill-color: #eac3a2; color: #eac3a2; } }
-:root[data-theme="dark"] .page-head h1.greet { background: none; -webkit-text-fill-color: #eac3a2; color: #eac3a2; }
+/* Тёплый фон страниц «День» и «Неделя Батончика». */
 body[data-tab="today"] { --wash: #f3e9da; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body[data-tab="today"] { --wash: #1f1c16; } }
 :root[data-theme="dark"] body[data-tab="today"] { --wash: #1f1c16; }
-body[data-tab="today"] .hero.no-photo { background: var(--hero) url(../img/merle.svg) center / 380px auto; }
-body[data-tab="today"] .hero.no-photo .hero-copy { background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--hero) 50%, transparent) 40%, color-mix(in srgb, var(--hero) 86%, transparent) 80%); }
 
 /* ---------- Фото в карточках ---------- */
 .photo-frame {
@@ -763,47 +754,86 @@ body[data-tab="today"] .hero.no-photo .hero-copy { background: linear-gradient(1
 .profile-photo-editor input[type="range"] { min-height: 36px; margin: 0; padding: 0; accent-color: var(--accent); }
 .profile-photo-editor .form-actions { margin-top: 0; }
 
-/* ---------- Фото и прогресс дня ---------- */
-.hero {
-  overflow: hidden; margin: 0 0 16px; border-radius: 24px;
-  background: var(--hero); color: #fff; box-shadow: var(--shadow); display: flex; flex-direction: column;
+/* ---------- Главная ---------- */
+body:has(.home-layout, .exercise-layout) { background: var(--bg); }
+.home-layout { max-width: 540px; margin-inline: auto; }
+.home-layout .page-head { margin: 0 0 14px; }
+.home-layout .page-head .eyebrow {
+  margin-bottom: 4px; color: var(--muted); font-size: 13px; font-weight: 700;
+  letter-spacing: 0; text-transform: none;
 }
-.hero.no-photo { min-height: 280px; }
-.hero-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
-.hero-media {
-  width: calc(100% - 32px); max-width: 440px;
-  background: color-mix(in srgb, var(--hero) 92%, #fff);
+.home-layout .page-head h1.greet { font-size: clamp(32px, 8.8vw, 40px); line-height: 1.14; letter-spacing: -.035em; }
+
+.home-cover {
+  position: relative; display: grid; align-items: end; justify-items: start; isolation: isolate;
+  aspect-ratio: 16 / 9; margin: 0 0 20px; border-radius: 20px; overflow: hidden; background: var(--surface-2);
 }
-.hero-media::after {
+.home-cover-photo { grid-area: 1 / 1; align-self: stretch; width: 100%; max-width: none; border-radius: inherit; }
+.home-cover-photo::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background:
-    linear-gradient(180deg, transparent 56%, color-mix(in srgb, var(--hero) 30%, transparent) 82%, var(--hero) 100%),
-    radial-gradient(ellipse at 50% 43%, transparent 42%, rgba(25, 16, 11, .13) 76%, rgba(25, 16, 11, .36) 100%);
+  background: linear-gradient(0deg, #33231955, transparent 34%), radial-gradient(ellipse at 50% 45%, transparent 58%, #35251928);
 }
-.hero-copy { padding: 16px 20px 20px; }
-.hero.no-photo .hero-copy { margin-top: auto; padding-top: 40px; }
-.hero-pill {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 12px; border-radius: 99px; background: color-mix(in srgb, var(--hero) 55%, rgba(0, 0, 0, .55));
-  font-size: 13px; font-weight: 600;
+.home-cover-caption, .home-cover-edit { z-index: 1; grid-area: 1 / 1; }
+.home-cover-caption {
+  margin: 11px; padding: 5px 10px; border-radius: 10px; max-width: calc(100% - 22px);
+  color: #fff; background: #22231dd4; font: 700 12px/1.35 var(--font-ui); overflow-wrap: anywhere;
 }
-.hero-pill i { width: 7px; height: 7px; border-radius: 50%; background: #f0cfae; }
-.hero-photo-btn {
-  min-height: 40px; padding: 6px 14px; border-radius: 99px; cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 14px; font-weight: 700;
+.home-cover-edit {
+  align-self: start; justify-self: end; margin: 9px; padding: 7px 10px; min-height: 38px;
+  border: 0; border-radius: 10px; background: var(--surface); color: var(--text);
+  font: 700 12px/1.35 var(--font-ui); cursor: pointer;
 }
-.hero h2 { margin: 0 0 6px; font-size: 28px; font-weight: 650; line-height: 1.12; letter-spacing: -.02em; color: #fff; }
-.hero p { margin: 0; color: rgba(255, 255, 255, .82); font-size: 15px; line-height: 1.45; }
-.hero-meta { display: flex; justify-content: space-between; margin-top: 16px; font-size: 14px; color: rgba(255, 255, 255, .8); }
-.hero-meta strong { color: #fff; }
-.hero-track { height: 7px; margin-top: 8px; border-radius: 99px; background: rgba(255, 255, 255, .2); overflow: hidden; }
-/* Лапка на конце полоски прогресса дня */
-.hero-trackwrap { position: relative; margin: 14px 8px 0 0; }
-.hero-trackwrap .hero-track { margin-top: 0; }
-.hero-paw { position: absolute; top: 0; width: 18px; height: 18px; margin: -14px 0 0 -9px; color: #f3dcc3; transform: rotate(12deg); transition: left .3s; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
-.hero-paw .paw-ico { display: block; }
-.hero-paw .paw-ico { width: 18px; height: 18px; }
-.hero-track span { display: block; height: 100%; border-radius: inherit; background: #f3dcc3; transition: width .3s; }
+.home-cover-edit.icon-only {
+  display: grid; place-items: center; padding: 0; width: 40px; min-height: 40px;
+  background: #22231dd4; color: #fff;
+}
+.home-cover-edit svg { width: 19px; height: 19px; }
+.home-cover-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-cover.no-photo {
+  background: linear-gradient(color-mix(in srgb, var(--sand) 89%, transparent), color-mix(in srgb, var(--sand) 89%, transparent)),
+    var(--sand) url(../img/merle.svg) center / 380px auto;
+}
+.home-cover-avatar {
+  grid-area: 1 / 1; align-self: center; justify-self: center; border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--surface);
+}
+.home-cover.no-photo .home-cover-caption { background: var(--surface); color: var(--text); }
+
+.home-layout .home-week, .home-layout .home-journal {
+  margin-bottom: 17px; padding: 0 0 15px; border: 0; border-radius: 0; border-bottom: 1px solid var(--border);
+  background: transparent; box-shadow: none;
+}
+.home-layout .home-week .card-head, .home-layout .home-journal .card-head { margin-bottom: 5px; }
+.home-layout :is(.home-week, .home-journal) .card-head h2 { font-size: clamp(21px, 6vw, 25px); letter-spacing: -.025em; }
+.home-plan-count {
+  display: inline-flex; gap: 7px; align-items: center; padding: 5px 9px; border-radius: 99px;
+  color: var(--accent-text); background: var(--accent-soft); font: 800 12px/1.45 var(--font-ui); white-space: nowrap;
+}
+.home-plan-ring {
+  position: relative; width: 14px; height: 14px; border-radius: 50%;
+  background: conic-gradient(var(--accent) var(--progress), color-mix(in srgb, var(--accent) 25%, var(--accent-soft)) 0);
+}
+.home-plan-ring::after { content: ""; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--accent-soft); }
+.home-layout .mini-name { font: 750 14.5px/1.4 var(--font-ui); }
+.home-layout .mini-week-card > .small { font-size: 12px; }
+.home-layout .mini-tap { border-color: var(--border); border-radius: 12px; background: var(--accent-soft); }
+.home-layout .mini-count { padding-inline: 1px; font-size: 12px; }
+.home-plan-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.home-plan-foot .text-link { margin-left: auto; }
+.home-layout :is(.home-week, .home-journal) .text-link { font: 750 13px/1.35 var(--font-ui); }
+
+.home-layout .ev-icon-btn {
+  gap: 5px; padding: 8px 3px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--card); color: var(--text); font: 750 12px/1.35 var(--font-ui);
+}
+.home-layout .ev-icon-btn .ev-icon {
+  display: grid; place-items: center; width: 29px; height: 29px; border-radius: 8px;
+  background: var(--accent-soft); color: var(--accent-text);
+}
+.home-layout .ev-icon-btn[data-type="meal"] .ev-icon, .home-layout .ev-icon-btn[data-type="wake"] .ev-icon { background: var(--sand); color: var(--text-2); }
+.home-layout .ev-icon-btn[data-type="note"] .ev-icon { background: var(--surface-2); color: var(--text-2); }
+.home-layout .ev-icon-btn[data-type="accident"] .ev-icon, .home-layout .ev-icon-btn[data-type="bed"] .ev-icon { background: var(--blue); color: var(--text-2); }
+.home-layout .ev-icon-btn .ev-icon svg { width: 17px; height: 17px; }
 
 /* ---------- Тренировки дня на главной ---------- */
 .mini-list { list-style: none; margin: 0; padding: 0; }
@@ -1910,3 +1940,43 @@ button.meeting-note { cursor: pointer; }
 .day-finish.celebration { background: var(--ok-soft); }
 .day-finish p { margin: 5px 0 0; }
 .day-finish-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+
+/* ---------- Карточка упражнения ---------- */
+.exercise-layout { max-width: 610px; margin-inline: auto; }
+.exercise-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.exercise-nav .btn { min-height: 36px; padding: 5px 9px; border-radius: 9px; }
+.exercise-layout .page-head { margin: 9px 0; }
+.exercise-layout .page-head .card-title { margin: 0; font-size: clamp(29px, 8vw, 39px); line-height: 1.17; letter-spacing: -.028em; }
+.exercise-layout .card-sub { margin-bottom: 12px; }
+.exercise-layout .reps-line { margin-bottom: 8px; }
+.exercise-progress { margin: 4px 0 15px; }
+.exercise-progress p {
+  display: flex; justify-content: space-between; gap: 6px; margin: 0 0 6px;
+  color: var(--muted); font: 650 13px/1.45 var(--font-ui);
+}
+.exercise-progress strong { color: var(--accent-text); }
+.exercise-track { height: 5px; border-radius: 99px; overflow: hidden; background: var(--surface-2); }
+.exercise-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.exercise-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -7px 0 5px; }
+.exercise-shortcuts .text-link { min-height: 34px; font-size: 13px; }
+.exercise-scheme {
+  margin: 0 0 14px; padding: 0 13px; border: 1px solid var(--border); border-radius: 13px; background: var(--card);
+}
+.exercise-scheme summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 45px;
+  list-style: none; cursor: pointer; color: var(--text); font: 750 14px/1.4 var(--font-ui);
+}
+.exercise-scheme summary::-webkit-details-marker { display: none; }
+.exercise-scheme[open] .fold-chev { transform: rotate(180deg); }
+.exercise-scheme .training-illustration { border-radius: 8px; margin-bottom: 10px; }
+
+.exercise-layout :is(.blk-steps, .blk-how):not(.blk-fold) {
+  padding: 13px 0 0; background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0;
+}
+.exercise-layout :is(.blk-steps, .blk-how):not(.blk-fold) h2 { font-size: 22px; }
+.exercise-layout ol.steps > li.step { background: var(--card); border: 1px solid var(--border); border-radius: 13px; }
+.exercise-layout ol.steps > li.step.done { background: transparent; }
+.exercise-layout ol.steps > li.step-current { background: var(--accent-soft); border-color: transparent; }
+.exercise-layout .step-current-label { margin: 0 0 4px; color: var(--accent-text); font: 800 12px/1.4 var(--font-ui); }
+.exercise-layout .step-current .li-text { line-height: 1.45; }
