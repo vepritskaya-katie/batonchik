@@ -642,6 +642,7 @@ function journalHtml() {
   return `<section class="card">
     <div class="card-head"><h2>Журнал</h2></div>
     <div class="ev-buttons">${buttons}</div>
+    ${quizPromptHtml(true)}
     ${todaySummary(st)}
     ${nightLine(night)}
     ${list.length ? `<ul class="ev-list">${list.map((e) => eventRow(e, { editable: can })).join('')}</ul>`
@@ -1240,6 +1241,7 @@ function homeJournalHtml() {
   return `<section class="card home-journal">
     <div class="card-head"><h2>Журнал</h2><a class="text-link" href="#/day">Весь день ›</a></div>
     ${evIconsHtml()}
+    ${trainedByMeToday() ? '' : quizPromptHtml(true)}
     <div class="since">
       ${cell(`${home ? EVENT_TYPES.accident.icon : EVENT_TYPES.toilet.icon} Туалет${home ? ' дома' : ''}`,
         toilet ? { at: toilet.at, text: agoText(new Date(toilet.at)) } : { text: 'ещё не было' })}
@@ -2127,6 +2129,12 @@ function trainedByMeToday() {
   return S.events.some((e) => e.uid === uid && e.type === 'train' && e.card?.startsWith('k/'));
 }
 
+function loggedJournalToday() {
+  const uid = activityUser();
+  return lsGet(promptKey('story-saved')) === gameDay() ||
+    S.events.some((event) => event.uid === uid && Object.hasOwn(EVENT_TYPES, event.type));
+}
+
 function activityPromptHtml(kind, title, text, label, href) {
   return `<aside class="activity-prompt" aria-label="${escapeHtml(title)}">
     <strong>${escapeHtml(title)}</strong>
@@ -2138,14 +2146,15 @@ function activityPromptHtml(kind, title, text, label, href) {
   </aside>`;
 }
 
-function quizPromptHtml() {
+function quizPromptHtml(fromJournal = false) {
   const today = gameDay();
-  if (!canWrite() || !S.gameLoaded || !S.questions?.qs?.length || promptClosed('quiz') ||
-      today !== S.day || !trainedByMeToday()) return '';
+  if (!canWrite() || !S.gameLoaded || !S.questions?.qs?.length || promptClosed('quiz') || today !== S.day ||
+      !(fromJournal ? loggedJournalToday() : trainedByMeToday())) return '';
   const rec = gamePlayers().me.days[today];
   if (finished(rec)) return '';
   const started = answered(rec) > 0;
-  return activityPromptHtml('quiz', 'Тренировка записана 🐾', started ? 'Продолжить разминку дня?' : 'Пройти разминку дня?',
+  return activityPromptHtml('quiz', fromJournal ? 'Запись сохранена 🐾' : 'Тренировка записана 🐾',
+    started ? 'Продолжить разминку дня?' : 'Пройти разминку дня?',
     started ? 'Продолжить' : 'Играть', '#/game/play');
 }
 
@@ -2179,7 +2188,7 @@ function practicePromptHtml(today) {
 
 function gameInviteHtml() {
   if (!canWrite() || !S.gameLoaded || !S.questions || S.questions.error || lsGet('bt.gameInvite') === 'off' ||
-      promptClosed('quiz') || trainedByMeToday()) return '';
+      promptClosed('quiz') || trainedByMeToday() || loggedJournalToday()) return '';
   const { me, others } = gamePlayers();
   if (Object.keys(me.days || {}).length) return '';
   const rival = others.find((p) => Object.keys(p.days || {}).length);
@@ -3484,9 +3493,33 @@ function photosHtml(day) {
   if (!count) return '';
   const list = storyPhotosOf(day);
   if (!list.length) return '<div class="photo-frame story-photo"></div>';
-  const item = (p, i) => `<button type="button" class="photo-frame photo-open" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}">
+  const item = (p, i) => `<button type="button" class="diary-photo" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}">
     <img src="${escapeHtml(p)}" alt="">${list.length > 1 ? `<span class="photo-n">${i + 1}/${list.length}</span>` : ''}</button>`;
   return list.length === 1 ? `<div class="photo-one">${item(list[0], 0)}</div>` : `<div class="photo-strip">${list.map(item).join('')}</div>`;
+}
+
+// Высота карусели следует за открытым кадром, даже если форматы соседних фото различаются.
+function fitDiaryStrip(strip) {
+  const [first, second] = strip.children;
+  const stride = second.offsetLeft - first.offsetLeft;
+  if (!stride) return;
+  const index = Math.max(0, Math.min(strip.children.length - 1, Math.round(strip.scrollLeft / stride)));
+  const height = Math.ceil(strip.children[index].getBoundingClientRect().height);
+  if (height) strip.style.height = `${height}px`;
+}
+
+const diaryStripResize = new ResizeObserver((entries) => {
+  const strips = new Set(entries.map(({ target }) => target.parentElement).filter(Boolean));
+  strips.forEach(fitDiaryStrip);
+});
+
+function bindDiaryStrips() {
+  diaryStripResize.disconnect();
+  for (const strip of view.querySelectorAll('.photo-strip')) {
+    strip.addEventListener('scroll', () => fitDiaryStrip(strip), { passive: true });
+    for (const photo of strip.children) diaryStripResize.observe(photo);
+    fitDiaryStrip(strip);
+  }
 }
 
 // Просмотр фото на весь экран: листать пальцем, закрыть крестиком или нажатием на тёмный фон
@@ -3615,6 +3648,7 @@ function selectedDayHtml(day) {
     ${health.length ? `<ul class="health-list">${health.map((r) => healthRowHtml(r, S.day)).join('')}</ul>` : ''}
     ${monthHtml}
     ${storyHtml}
+    ${quizPromptHtml(true)}
     ${st && st.notes.length ? `<ul class="ev-list notes">${st.notes.map((e) => (e.id === S.cal.hit ? eventRow(e).replace('<li>', '<li class="found">') : eventRow(e))).join('')}</ul>` : ''}
     ${st && st.list.length ? `<details class="intro"><summary>Все записи (${st.list.length})</summary><ul class="ev-list">${st.list.map((e) => eventRow(e)).join('')}</ul></details>` : ''}
   </section>`;
@@ -3691,7 +3725,7 @@ function renderStoryPage(day) {
   const count = s.photoCount || 0;
   const list = count ? storyPhotosOf(day) : [];
   const photos = list.length
-    ? list.map((p, i) => `<button type="button" class="photo-frame page-photo" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}"><img src="${escapeHtml(p)}" alt=""></button>`).join('')
+    ? list.map((p, i) => `<button type="button" class="diary-photo page-photo" data-action="photo-view" data-day="${day}" data-i="${i}" aria-label="Открыть фото ${i + 1} из ${list.length}"><img src="${escapeHtml(p)}" alt=""></button>`).join('')
     : Array.from({ length: count }, () => '<div class="photo-frame page-photo"></div>').join('');
   const { prev, next } = storyNeighbors(day);
   const nav = (d, label) => (d ? `<a class="next-link" href="#/d/${d}"><span class="muted small">${label} · ${escapeHtml(dayTitle(d, { day: 'numeric', month: 'long' }))}</span>
@@ -3705,6 +3739,7 @@ function renderStoryPage(day) {
     ${s.text ? `<div class="story-page-text">${storyParagraphs(s.text)}</div>` : ''}
     ${photos ? `<div class="story-page-photos">${photos}</div>` : ''}
     <button class="btn wide" data-action="story-edit" data-day="${day}">Изменить запись</button>
+    ${quizPromptHtml(true)}
   </article>
   ${prev || next ? `<nav class="story-page-nav" aria-label="Соседние записи">${nav(prev, 'Раньше')}${nav(next, 'Позже')}</nav>` : ''}`;
 }
@@ -3731,7 +3766,7 @@ function renderDiary() {
     S.cal.jump = false;
     setTimeout(() => scrollDiaryTo('day', false), 60);
   }
-  return `${head}${featureHtml()}${calendarHtml(S.cal.month)}${sel ? selectedDayHtml(sel) : ''}`;
+  return `${head}${sel ? '' : quizPromptHtml(true)}${featureHtml()}${calendarHtml(S.cal.month)}${sel ? selectedDayHtml(sel) : ''}`;
 }
 
 // Заметка о дне: заголовок, текст, фото (до шести) и «день, который хочется помнить»
@@ -3766,6 +3801,7 @@ async function storySheet(day) {
       S.stories[day] = { title: story.title, text: story.text, special: story.special, hasPhoto: count > 0, photoCount: count,
         photoKey: story.photoKey, photo: changed ? '' : s.photo || '' };
       if (changed) S.storyPhotos[day] = { key: photoKeyOf(S.stories[day]), list: photos.slice() };
+      lsSet(promptKey('story-saved'), gameDay());
       store.saveStory(day, story, { photosChanged: changed, oldCount });
     }
     render();
@@ -5037,7 +5073,10 @@ function render(force) {
   else if (r.page === 'alone') html = r.id === 'go' ? renderAloneSession() : renderAlone();
   else if (TABS[r.tab]) html = r.id ? renderCard(r.tab, r.id) : (r.tab === 't' ? renderTipsPage() : renderTrainingsPage());
   else html = renderHome();
-  if (r.page !== 'game' || !updateGameQuestion(html)) view.innerHTML = html;
+  if (r.page !== 'game' || !updateGameQuestion(html)) {
+    view.innerHTML = html;
+    bindDiaryStrips();
+  }
   // Открыли поиск лупой — курсор из временного поля переходит в настоящее, клавиатура остаётся
   if (S.searchFocus) {
     const input = r.page === 'search' && view.querySelector('.search-input');

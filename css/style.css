@@ -1011,12 +1011,17 @@ a.story-date { color: inherit; text-decoration: none; }
 /* Несколько фото в заметке листаются горизонтально. */
 .story-photo, .photo-one, .photo-strip { max-width: 480px; margin: 4px auto 12px; }
 .photo-strip {
-  display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+  position: relative; display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
   scrollbar-width: none; overscroll-behavior-x: contain;
 }
 .photo-strip::-webkit-scrollbar { display: none; }
-.photo-open { border-radius: 14px; cursor: zoom-in; }
-.photo-strip .photo-open { flex: none; width: 84%; margin-inline: 0; scroll-snap-align: start; }
+.diary-photo {
+  position: relative; display: block; width: 100%; max-width: 480px; margin-inline: auto; padding: 0; border: 0;
+  border-radius: 14px; overflow: hidden; background: transparent; cursor: zoom-in;
+}
+.diary-photo img { display: block; width: 100%; height: auto; }
+.photo-strip .diary-photo { flex: 0 0 100%; margin-inline: 0; scroll-snap-align: start; }
 .photo-n {
   position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 99px;
   background: rgba(0, 0, 0, .5); color: #fff; font-size: 13px; font-weight: 600;
@@ -1309,7 +1314,6 @@ a.story-date { color: inherit; text-decoration: none; }
 /* Фото друг под другом во всю ширину, без обрезки; нажатие — на весь экран */
 .story-page-photos { display: grid; gap: 12px; margin: 0 0 24px; }
 .page-photo { border-radius: 18px; }
-button.page-photo { cursor: zoom-in; }
 .story-page-nav { display: grid; gap: 0; margin-top: 8px; }
 
 /* ---------- «Пора в туалет» ---------- */
