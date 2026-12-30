@@ -650,21 +650,12 @@ function journalHtml() {
   </section>`;
 }
 
-const HOME_EVENT_ICONS = {
-  toilet: '<path d="M12 15v6m-3 0h6M8 16a4 4 0 0 1-3.1-6.5 5.1 5.1 0 0 1 10-1.9 4.2 4.2 0 1 1 .5 8.4H8Z"/>',
-  accident: '<path d="M12 3.5c2.4 3.6 6 6.7 6 10.1a6 6 0 0 1-12 0c0-3.4 3.6-6.5 6-10.1Z"/>',
-  meal: DOODLES.bowl,
-  wake: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4"/>',
-  bed: '<path d="M20 14.2a8.2 8.2 0 0 1-10.2-10.3A8.3 8.3 0 1 0 20 14.2Z"/>',
-  note: '<path d="m5 19 3.8-.9L19 7.9 16.1 5 5.9 15.2 5 19Zm9.7-12.6 2.9 2.9M14 19h5"/>',
-};
-
 // Строка значков быстрых записей (на главной): одно нажатие — как кнопки журнала
 function evIconsHtml() {
   const can = canWrite();
   return `<div class="ev-icons">${ADD_TYPES.map(([type, t]) =>
     `<button class="ev-icon-btn" data-action="ev-add" data-type="${type}"${can ? '' : ' disabled'} aria-label="${t.label}">
-      <span class="ev-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${HOME_EVENT_ICONS[type]}</svg></span><span>${t.short}</span></button>`).join('')}</div>`;
+      <span class="ev-icon" aria-hidden="true">${t.icon}</span><span>${t.short}</span></button>`).join('')}</div>`;
 }
 
 // «+» вверху главной и «Дня»: выбор, что записать

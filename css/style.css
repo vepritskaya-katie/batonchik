@@ -827,13 +827,8 @@ body:has(.home-layout, .exercise-layout) { background: var(--bg); }
   background: var(--card); color: var(--text); font: 750 12px/1.35 var(--font-ui);
 }
 .home-layout .ev-icon-btn .ev-icon {
-  display: grid; place-items: center; width: 29px; height: 29px; border-radius: 8px;
-  background: var(--accent-soft); color: var(--accent-text);
+  display: grid; place-items: center; width: 29px; height: 29px; line-height: 1;
 }
-.home-layout .ev-icon-btn[data-type="meal"] .ev-icon, .home-layout .ev-icon-btn[data-type="wake"] .ev-icon { background: var(--sand); color: var(--text-2); }
-.home-layout .ev-icon-btn[data-type="note"] .ev-icon { background: var(--surface-2); color: var(--text-2); }
-.home-layout .ev-icon-btn[data-type="accident"] .ev-icon, .home-layout .ev-icon-btn[data-type="bed"] .ev-icon { background: var(--blue); color: var(--text-2); }
-.home-layout .ev-icon-btn .ev-icon svg { width: 17px; height: 17px; }
 
 /* ---------- Тренировки дня на главной ---------- */
 .mini-list { list-style: none; margin: 0; padding: 0; }
